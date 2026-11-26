@@ -1,3 +1,6 @@
 - [x] Create the media signing secret.
 - [x] Enable immediate username/password signup with optional email.
 - [x] Verify signup and signed media grants.
+- [ ] Connect Movies progress to the Fire Stick launcher's Continue Watching.
+- [ ] Reduce unnecessary work on Fire Stick playback pages.
+- [ ] Push launcher update changes to chickneboinki/birchosstorage-1 and check the signed release.
