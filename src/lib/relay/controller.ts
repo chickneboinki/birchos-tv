@@ -62,6 +62,14 @@ export async function openProxied(iframe: HTMLIFrameElement, url: string, active
   const runtime = (globalThis as unknown as Record<string, { Tap: { tap: (hook: unknown, callback: (event: { window: Window }) => void) => void } }>)["$scramjet"];
   playerLog("info", grant ? "Safari media grant ready" : "No Safari media grant (native video will bypass the relay)");
   runtime?.Tap.tap(frame.hooks.init.post, ({ window: win }) => {
+    // Diagnostics: what this browser can do, and any script errors inside the player.
+    try {
+      const w = win as Window & { MediaSource?: { isTypeSupported(t: string): boolean }; ManagedMediaSource?: unknown };
+      const ok = (t: string) => { try { return !!w.MediaSource?.isTypeSupported(t); } catch { return false; } };
+      playerLog("info", `Browser: MediaSource=${!!w.MediaSource} ManagedMediaSource=${!!w.ManagedMediaSource} h264=${ok('video/mp4; codecs="avc1.42E01E,mp4a.40.2"')} hevc=${ok('video/mp4; codecs="hvc1.1.6.L93.B0"')} | ${win.navigator.userAgent.slice(0, 90)}`);
+    } catch { /* ignore */ }
+    win.addEventListener("error", e => { const ev = e as ErrorEvent; if (ev.message) playerLog("warn", `Player script error: ${ev.message.slice(0, 160)}`); });
+    win.addEventListener("unhandledrejection", e => playerLog("warn", `Player promise rejected: ${String((e as PromiseRejectionEvent).reason).slice(0, 160)}`));
     // Diagnostics: media events do not bubble, so listen in the capture phase.
     for (const ev of ["loadstart", "loadedmetadata", "error", "stalled", "waiting", "playing"]) {
       win.addEventListener(ev, e => {
