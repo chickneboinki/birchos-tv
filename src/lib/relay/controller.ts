@@ -62,6 +62,21 @@ export async function openProxied(iframe: HTMLIFrameElement, url: string, active
   const runtime = (globalThis as unknown as Record<string, { Tap: { tap: (hook: unknown, callback: (event: { window: Window }) => void) => void } }>)["$scramjet"];
   playerLog("info", grant ? "Safari media grant ready" : "No Safari media grant (native video will bypass the relay)");
   runtime?.Tap.tap(frame.hooks.init.post, ({ window: win }) => {
+    // The framextv player asks its stream API for HEVC streams whenever the
+    // browser claims HEVC support (iPad Safari does, desktop Chrome usually
+    // does not). Those requests come back empty, so the player gave up and
+    // fell back to a backup embed that blocks the relay. Report no HEVC so it
+    // asks for the H.264 streams that play.
+    try {
+      const hevc = /hev1|hvc1|hevc|h\.?265/i;
+      const W = win as unknown as Record<string, { isTypeSupported?: (t: string) => boolean; prototype?: { canPlayType?: (t: string) => string } } | undefined>;
+      for (const name of ["MediaSource", "ManagedMediaSource"]) {
+        const ms = W[name]; const orig = ms?.isTypeSupported;
+        if (ms && orig) Object.defineProperty(ms, "isTypeSupported", { configurable: true, writable: true, value: function (this: unknown, type: string) { return hevc.test(String(type)) ? false : orig.call(this, type); } });
+      }
+      const proto = (win as Window & { HTMLMediaElement: typeof HTMLMediaElement }).HTMLMediaElement.prototype; const can = proto.canPlayType;
+      Object.defineProperty(proto, "canPlayType", { configurable: true, writable: true, value: function (this: HTMLMediaElement, type: string) { return hevc.test(String(type)) ? "" : can.call(this, type); } });
+    } catch { /* ignore */ }
     // Diagnostics: what this browser can do, and any script errors inside the player.
     try {
       const w = win as Window & { MediaSource?: { isTypeSupported(t: string): boolean }; ManagedMediaSource?: unknown };
