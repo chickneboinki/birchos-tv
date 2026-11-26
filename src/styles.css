@@ -393,6 +393,7 @@ html[data-device="fire-tv"] img[class*="blur-"] { filter: none !important; }
   margin: 0 !important;
   overflow: visible !important;
   clip: auto !important;
+  clip-path: none !important;
   white-space: nowrap !important;
 }
 @media (width < 1280px) {
