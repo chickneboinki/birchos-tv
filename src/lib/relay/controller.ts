@@ -1,0 +1,134 @@
+import { AstraRelayTransport } from "./transport";
+import { playerLog, shortUrl } from "@/lib/player-log";
+
+type Frame = { go: (url: string) => void; hooks: { init: { post: unknown } } };
+type Controller = { wait: () => Promise<void>; createFrame: (iframe: HTMLIFrameElement) => Frame; setupMessagePort: () => void; guardServiceWorkerRevive: boolean };
+type Runtime = { Controller: new (options: unknown) => Controller };
+let pending: Promise<Controller> | null = null;
+function script(src: string) {
+  return new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[data-relay="${src}"]`);
+    if (existing?.dataset["loaded"] === "true") { resolve(); return; }
+    const tag = existing ?? document.createElement("script");
+    tag.dataset["relay"] = src; tag.src = src;
+    tag.onload = () => { tag.dataset["loaded"] = "true"; resolve(); };
+    tag.onerror = () => { tag.remove(); reject(new Error("Unable to load Birch Relay.")); };
+    if (!existing) document.head.appendChild(tag);
+  });
+}
+async function controller(): Promise<Controller> {
+  if (!pending) pending = (async () => {
+    if (!navigator.serviceWorker) throw new Error("This browser does not support Birch Relay.");
+    const reg = await navigator.serviceWorker.register("/scramjet/sw.js?v=birchos1", { scope: "/scramjet/p/", updateViaCache: "none" });
+    const worker = reg.active ?? reg.installing ?? reg.waiting;
+    if (!worker) throw new Error("Birch Relay could not start.");
+    if (worker.state !== "activated") await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Birch Relay took too long to start.")), 30000);
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "activated") { clearTimeout(timer); resolve(); }
+        if (worker.state === "redundant") { clearTimeout(timer); reject(new Error("Birch Relay worker was rejected.")); }
+      });
+    });
+    await script("/scramjet/scramjet.js"); await script("/scramjet/controller.api.js");
+    const runtime = (globalThis as unknown as Record<string, Runtime>)["$scramjetController"];
+    if (!runtime) throw new Error("Birch Relay controller is unavailable.");
+    const transport = new AstraRelayTransport(); await transport.init();
+    const c = new runtime.Controller({ serviceworker: worker, transport, config: { prefix: "/scramjet/p/", scramjetPath: "/scramjet/scramjet.js", injectPath: "/scramjet/controller.inject.js", wasmPath: "/scramjet/scramjet.wasm" } });
+    await c.wait(); return c;
+  })().catch(error => { pending = null; throw error; });
+  return pending;
+}
+let grantCache: { value: string; until: number } | null = null;
+async function mediaGrant(): Promise<string> {
+  if (grantCache && grantCache.until > Date.now()) return grantCache.value;
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const token = (await supabase.auth.getSession()).data.session?.access_token;
+    if (!token) return "";
+    const res = await fetch("/api/media", { method: "POST", headers: { authorization: `Bearer ${token}` } });
+    if (!res.ok) { playerLog("error", `Safari video grant failed (${res.status}); iPad playback will not load.`); return ""; }
+    const { grant } = await res.json() as { grant: string };
+    grantCache = { value: grant, until: Date.now() + 5 * 3600 * 1000 };
+    return grant;
+  } catch { return ""; }
+}
+export async function openProxied(iframe: HTMLIFrameElement, url: string, active: () => boolean): Promise<void> {
+  const [c, grant] = await Promise.all([controller(), mediaGrant()]);
+  const referer = `${new URL(url).origin}/`;
+  if (!active()) return;
+  c.guardServiceWorkerRevive = false;
+  c.setupMessagePort();
+  const frame = c.createFrame(iframe);
+  const runtime = (globalThis as unknown as Record<string, { Tap: { tap: (hook: unknown, callback: (event: { window: Window }) => void) => void } }>)["$scramjet"];
+  playerLog("info", grant ? "Safari media grant ready" : "No Safari media grant (native video will bypass the relay)");
+  runtime?.Tap.tap(frame.hooks.init.post, ({ window: win }) => {
+    // Diagnostics: media events do not bubble, so listen in the capture phase.
+    for (const ev of ["loadstart", "loadedmetadata", "error", "stalled", "waiting", "playing"]) {
+      win.addEventListener(ev, e => {
+        const m = e.target as HTMLMediaElement | null;
+        if (!m || !("currentSrc" in m)) return;
+        const src = m.currentSrc || m.getAttribute?.("src") || "";
+        const kind = src.startsWith("blob:") ? "blob/MSE" : src.includes("/api/media") ? "relay media URL" : src.includes("/scramjet/p/") ? "scramjet URL (bypasses relay on Safari)" : src ? shortUrl(src) : "no src";
+        playerLog(ev === "error" ? "error" : "info", `video ${ev}: ${kind}${ev === "error" ? ` code ${m.error?.code ?? "?"} ${m.error?.message ?? ""}` : ""}`);
+      }, true);
+    }
+    // Suppress popup attempts before the source can cache window.open.
+    win.open = () => null;
+    // Anti-devtools scripts (e.g. disable-devtool) time console.table/log and
+    // treat the relay's slower proxied console as "devtools open", then blank
+    // the player. Silent console methods give them nothing to measure.
+    // Scramjet turns history.replaceState(state, "") (no URL) into a
+    // navigation to "./undefined", which wipes the title ID from player URLs.
+    // Keep the current address whenever the page omits the URL.
+    for (const name of ["pushState", "replaceState"] as const) {
+      const original = win.history[name];
+      try {
+        Object.defineProperty(win.history, name, { configurable: true, writable: true, value: function (this: History, state: unknown, unused: string, url?: string | URL | null) {
+          return original.call(this, state, unused, url ?? win.location.href);
+        } });
+      } catch { /* ignore */ }
+    }
+    // Safari's built-in video player ignores the relay worker. Hand it a
+    // signed same-origin media URL instead, served (and playlist-rewritten)
+    // by the server so every segment still goes through Birch Relay.
+    if (grant) {
+      const nativeSrc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
+      const nativeSet = Element.prototype.setAttribute;
+      const toMedia = (value: string) => {
+        let real = String(value);
+        const at = real.indexOf("/scramjet/p/");
+        if (at >= 0) { try { real = decodeURIComponent(real.slice(at + 12)); } catch { return null; } }
+        if (!/^https?:\/\//i.test(real) || real.startsWith(location.origin)) return null;
+        return `${location.origin}/api/media?u=${encodeURIComponent(real)}&r=${encodeURIComponent(referer)}&g=${encodeURIComponent(grant)}`;
+      };
+      try {
+        const W = win as Window & { HTMLMediaElement: typeof HTMLMediaElement; HTMLSourceElement: typeof HTMLSourceElement };
+        const framed = Object.getOwnPropertyDescriptor(W.HTMLMediaElement.prototype, "src");
+        Object.defineProperty(W.HTMLMediaElement.prototype, "src", { configurable: true, enumerable: true,
+          get(this: HTMLMediaElement) { return framed?.get?.call(this) ?? ""; },
+          set(this: HTMLMediaElement, v: string) { const m = toMedia(v); if (m && nativeSrc?.set) nativeSrc.set.call(this, m); else framed?.set?.call(this, v); } });
+        const framedAttr = W.HTMLMediaElement.prototype.setAttribute;
+        for (const proto of [W.HTMLMediaElement.prototype, W.HTMLSourceElement.prototype]) {
+          Object.defineProperty(proto, "setAttribute", { configurable: true, writable: true, value: function (this: Element, name: string, v: string) {
+            const m = name.toLowerCase() === "src" ? toMedia(v) : null;
+            return m ? nativeSet.call(this, name, m) : framedAttr.call(this, name, v);
+          } });
+        }
+        const framedSource = Object.getOwnPropertyDescriptor(W.HTMLSourceElement.prototype, "src");
+        Object.defineProperty(W.HTMLSourceElement.prototype, "src", { configurable: true, enumerable: true,
+          get(this: HTMLSourceElement) { return framedSource?.get?.call(this) ?? ""; },
+          set(this: HTMLSourceElement, v: string) { const m = toMedia(v); if (m) nativeSet.call(this, "src", m); else framedSource?.set?.call(this, v); } });
+      } catch { /* ignore */ }
+    }
+    const quiet = () => {};
+    for (const name of ["log", "table", "clear", "dir", "dirxml", "debug", "info", "warn", "error", "trace"] as const) {
+      try { Object.defineProperty((win as Window & { console: Console }).console, name, { value: quiet, writable: false, configurable: false }); } catch { /* ignore */ }
+    }
+    win.addEventListener("click", event => {
+      const element = event.target;
+      const link = element && typeof element === "object" && "closest" in element ? (element as Element).closest("a") : null;
+      if (link && ["_blank", "_top", "_parent"].includes(link.target.toLowerCase())) { event.preventDefault(); event.stopImmediatePropagation(); }
+    }, true);
+  });
+  frame.go(url);
+}

@@ -1,0 +1,9 @@
+[
+  {"capability": "code", "source": "code-archive", "outcome": "migrate", "status": "verified", "next_action": "none"},
+  {"capability": "schema", "source": "drizzle/migrations", "outcome": "migrate", "status": "verified", "next_action": "none"},
+  {"capability": "records", "source": "absent", "outcome": "migrate", "status": "pending", "next_action": "Request CSV/JSON exports if user wants to import existing rows"},
+  {"capability": "auth_identities", "source": "auth.tsx", "outcome": "migrate", "status": "pending", "next_action": "Email/password + Google OAuth enabled; ask whether to enable auto-confirm for username signups and import existing users if needed"},
+  {"capability": "authorization", "source": "RLS policies", "outcome": "migrate", "status": "verified", "next_action": "none"},
+  {"capability": "secrets", "source": "src/lib/tmdb.functions.ts", "outcome": "preserve", "status": "pending", "next_action": "Add TMDB_API_KEY via secure secret form"},
+  {"capability": "verification", "source": "build+tests", "outcome": "verify", "status": "verified", "next_action": "none"}
+]

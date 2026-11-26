@@ -1,0 +1,101 @@
+import { Link, useNavigate } from "@tanstack/react-router";
+import { createParty } from "@/lib/party";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { getProgress, parsePlayerMessage, saveProgress, fmt } from "@/lib/progress";
+import { tmdb } from "@/lib/tmdb.functions";
+import { img, Player, Rail, Shell } from "./Shell";
+
+const pill = "h-9 px-3.5 rounded-full border border-border bg-secondary/50 backdrop-blur text-[13px] font-bold inline-flex items-center gap-1.5 hover:bg-secondary transition-colors";
+
+export function WatchView({ id, type, src, sub, s, e, children }: { id: string; type: "movie" | "tv"; src: string; sub?: string; s?: number; e?: number; children?: ReactNode }) {
+  const [key, setKey] = useState(0);
+  const [resume, setResume] = useState(0);
+  const [fresh, setFresh] = useState(false);
+  const last = useRef({ time: 0, duration: 0 });
+  const q = useQuery({ queryKey: ["detail", type, id], queryFn: () => tmdb({ data: { path: `/${type}/${id}`, params: { append_to_response: "credits,videos,recommendations" } } }) });
+  const d = q.data;
+  const title = d?.title ?? d?.name ?? "…";
+  const year = (d?.release_date ?? d?.first_air_date ?? "").slice(0, 4);
+  const rt = d?.runtime ? `${Math.floor(d.runtime / 60)}h ${d.runtime % 60}m` : d?.number_of_seasons ? `${d.number_of_seasons} Season${d.number_of_seasons > 1 ? "s" : ""}` : "";
+  // Resume point: only reuse it when it belongs to this same episode.
+  useEffect(() => {
+    const p = getProgress(type, id);
+    const same = p && (type === "movie" || (p.s === s && p.e === e));
+    setResume(same ? p.time : 0); setFresh(false);
+    last.current = { time: same ? p.time : 0, duration: same ? p.duration : 0 };
+  }, [type, id, s, e]);
+  useEffect(() => {
+    if (!d) return;
+    const started = Date.now() - last.current.time * 1000;
+    const save = () => saveProgress({ id, type, title: d.title ?? d.name ?? "", poster: d.poster_path ?? undefined, backdrop: d.backdrop_path ?? undefined, s, e, time: last.current.time, duration: last.current.duration || (d.runtime ? d.runtime * 60 : 0) });
+    const onMsg = (ev: MessageEvent) => {
+      if (!/framextv\.cc$/.test(new URL(ev.origin || "http://x").hostname)) return;
+      const m = parsePlayerMessage(ev.data);
+      if (m) last.current = { time: m.time, duration: m.duration || last.current.duration };
+    };
+    // Fallback when the player doesn't report its time: count time spent on the page.
+    const tick = setInterval(() => { if (document.visibilityState === "visible") { last.current.time = Math.max(last.current.time, (Date.now() - started) / 1000); } save(); }, 10000);
+    window.addEventListener("message", onMsg);
+    save();
+    return () => { clearInterval(tick); window.removeEventListener("message", onMsg); save(); };
+  }, [d, id, type, s, e]);
+  const isAnime = !!d && d.original_language === "ja" && (d.genres ?? []).some((g: any) => g.id === 16);
+  const aniName = d?.original_name ?? d?.original_title ?? d?.name ?? d?.title;
+  const ani = useQuery({ enabled: isAnime && !!aniName, staleTime: Infinity, queryKey: ["anilist", aniName], queryFn: async () => {
+    const r = await fetch("https://graphql.anilist.co", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: "query($q:String){Media(search:$q,type:ANIME){id}}", variables: { q: aniName } }) });
+    return ((await r.json())?.data?.Media?.id as number | undefined) ?? null;
+  } });
+  // Every title/episode starts on SUB; DUB only plays after the viewer picks it.
+  const [audio, setAudio] = useState<"sub" | "dub">("sub");
+  useEffect(() => { setAudio("sub"); }, [id, s, e]);
+  const aniId = ani.data;
+  if (isAnime && aniId && audio === "dub") src = `https://megaplay.buzz/stream/ani/${aniId}/${e ?? 1}/dub`;
+  const startAt = fresh ? 0 : Math.floor(resume);
+  const playSrc = startAt > 5 ? `${src}${src.includes("?") ? "&" : "?"}progress=${startAt}&t=${startAt}` : src;
+  const navigate = useNavigate();
+  const party = async () => { if (!d) return; try { const p = await createParty({ media_type: type, media_id: id, title, poster: d.poster_path, is_private: false, ...(type === "tv" ? { season: s ?? 1, episode: e ?? 1 } : {}) }); navigate({ to: "/party/$id", params: { id: p.id } }); } catch { /* signed out */ } };
+  const share = () => navigator.clipboard?.writeText(location.href);
+  const toDetails = (cls: string, label: ReactNode) => type === "tv"
+    ? <Link to="/tv/$id" params={{ id }} className={cls}>{label}</Link>
+    : <Link to="/movie/$id" params={{ id }} className={cls}>{label}</Link>;
+  return (
+    <Shell>
+      {d?.backdrop_path && (
+        <div aria-hidden className="pointer-events-none fixed inset-0 -z-0 opacity-30">
+          <img src={img(d.backdrop_path, "w780")} alt="" className="w-full h-full object-cover blur-3xl scale-110" />
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/70 to-background" />
+        </div>
+      )}
+      <div className="relative max-w-6xl mx-auto mt-5">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3 min-w-0">
+            {toDetails(pill, "← Back to Details")}
+            <div className="min-w-0">
+              <p className="font-display font-extrabold text-[17px] truncate">{title} <span className="ml-1 align-middle rounded-full border border-border bg-secondary/60 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider">{type === "tv" ? "Series" : "Film"}</span></p>
+              <p className="text-xs text-muted-foreground">{year}{d?.genres?.length ? ` · ${d.genres.slice(0, 2).map((g: any) => g.name).join(" / ")}` : ""}{sub ? ` · ${sub}` : ""}</p>
+            </div>
+          </div>
+          <div className="flex gap-2"><button className={pill} onClick={party}>🎉 Watch Party</button><button className={pill}>＋ Add to List</button><button className={pill} onClick={share}>⤴ Share</button></div>
+        </div>
+        {startAt > 5 && <div className="mt-4 flex items-center gap-3 text-sm text-muted-foreground"><span>Resumed at <b className="text-foreground">{fmt(startAt)}</b></span><button className="underline font-semibold text-foreground" onClick={() => { setFresh(true); last.current.time = 0; setKey(k => k + 1); }}>Start from beginning</button></div>}
+        {isAnime && aniId && <div className="mt-4 inline-flex rounded-full border border-border bg-secondary/50 p-1">{(["sub", "dub"] as const).map(a => <button key={a} onClick={() => setAudio(a)} className={`h-8 px-4 rounded-full text-[13px] font-bold uppercase ${audio === a ? "bg-foreground text-background" : "text-muted-foreground"}`}>{a}</button>)}</div>}
+        <div className="mt-4"><Player key={key} src={playSrc} title="BirchOS TV Stream Player" /></div>
+        <div className="mt-7 flex items-start justify-between gap-6 flex-wrap">
+          <div className="max-w-2xl">
+            <h1 className="font-display font-extrabold text-[clamp(28px,3.6vw,48px)] leading-[0.95] tracking-[-0.025em] [font-stretch:88%]">{title} <span className="text-base font-sans text-primary align-middle">★ {d?.vote_average?.toFixed(1)}</span></h1>
+            <p className="text-[13px] text-muted-foreground mt-2">{[year, rt, type === "tv" ? "Series" : "Feature Film"].filter(Boolean).join(" · ")} {d?.genres?.length ? <> · <span className="font-bold text-foreground">{d.genres.map((g: any) => g.name).join(" · ")}</span></> : null}</p>
+            <p className="text-sm text-muted-foreground leading-relaxed mt-3">{d?.overview}</p>
+          </div>
+          <div className="flex gap-2">
+            <button className={pill} onClick={share}>⤴ Share</button>
+            <button className={pill} onClick={() => setKey(k => k + 1)}>↻ Restart</button>
+            {toDetails(pill, "ⓘ Details")}
+          </div>
+        </div>
+        {children}
+        <div><Rail title="More Like This" items={d?.recommendations?.results ?? []} type={type} /></div>
+      </div>
+    </Shell>
+  );
+}
