@@ -32,6 +32,14 @@ export function upstreamHeaders(entries: [string, string][], appToken: string, a
     if ([appToken, appKey].some(secret => secret && value.includes(secret))) continue;
     try { headers.set(name, value); } catch { /* Invalid upstream header. */ }
   }
+  // We always present a Chrome user-agent. Safari sends no client hints, and a
+  // Chrome identity without them looks like a bot to some providers (desktop
+  // Chrome sends them), so add the matching set when the browser sent none.
+  if (!headers.has("sec-ch-ua")) {
+    headers.set("sec-ch-ua", '"Chromium";v="131", "Not_A Brand";v="24", "Google Chrome";v="131"');
+    headers.set("sec-ch-ua-mobile", "?0");
+    headers.set("sec-ch-ua-platform", '"Windows"');
+  }
   // Embeds such as MegaPlay reject requests without a referrer (error 404/410).
   // A relayed top-level frame has none, so present the provider's own origin.
   if (target && !headers.has("referer")) headers.set("referer", `${target.origin}/`);

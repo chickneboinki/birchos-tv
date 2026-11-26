@@ -1,5 +1,5 @@
 [
-  {"capability": "code", "source": "birchos-tv-fixed_3.zip", "outcome": "migrate", "status": "imported", "next_action": "Only src/lib/relay/controller.ts changed since fixed_2; playback verification not performed for this import"},
+  {"capability": "code", "source": "birchos-tv-fixed_4.zip", "outcome": "migrate", "status": "imported", "next_action": "Import changed relay transport and headers only; preserve existing Cloud configuration. Live playback verification not performed for this import"},
   {"capability": "schema", "source": "drizzle/migrations", "outcome": "migrate", "status": "verified", "next_action": "none"},
   {"capability": "records", "source": "absent", "outcome": "migrate", "status": "pending", "next_action": "Request CSV/JSON exports if user wants to import existing rows"},
   {"capability": "auth_identities", "source": "auth.tsx", "outcome": "migrate", "status": "pending", "next_action": "Email/password + Google OAuth enabled; ask whether to enable auto-confirm for username signups and import existing users if needed"},

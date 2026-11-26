@@ -64,6 +64,12 @@ export class AstraRelayTransport {
           const buf = await new Response(res.body).arrayBuffer();
           return { ...res, body: new Blob([buf]).stream() as ReadableStream };
         }
+        // Diagnostics: show what framextv's stream API actually returns to this device.
+        if (method === "GET" && res.body && remote.pathname === "/api/stream" && res.status < 400) {
+          const buf = await new Response(res.body).arrayBuffer();
+          playerLog("info", `stream response ${shortUrl(remote)}: ${new TextDecoder().decode(buf).replace(/\s+/g, " ").slice(0, 260)}`);
+          return { ...res, body: new Blob([buf]).stream() as ReadableStream };
+        }
         if (res.status >= 400) playerLog(res.status >= 500 ? "error" : "warn", `${res.status} ${method} ${shortUrl(remote)}`);
         else if (!isMediaSegment(remote, res.headers)) playerLog("info", `${res.status} ${method} ${shortUrl(remote)}`);
         return res;
