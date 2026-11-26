@@ -371,3 +371,48 @@ html[data-device="fire-tv"] *, html[data-device="fire-tv"] *::before, html[data-
   scroll-behavior: auto !important;
 }
 html[data-device="fire-tv"] img[class*="blur-"] { filter: none !important; }
+
+/* Keep imported website tabs explicit instead of collapsing into Browse. */
+#root header nav[aria-label="Main"] {
+  display: flex !important;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+#root header nav[aria-label="Main"] div:has(> button[title="Browse"]) {
+  display: none !important;
+}
+#root header nav[aria-label="Main"] button {
+  display: flex !important;
+  flex-shrink: 0;
+}
+#root header nav[aria-label="Main"] button > span {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  clip: auto !important;
+  white-space: nowrap !important;
+}
+@media (width < 1280px) {
+  #root header > div:has(> nav[aria-label="Main"]) {
+    height: auto !important;
+    min-height: 3.5rem;
+    flex-wrap: wrap;
+    padding-top: .5rem;
+    padding-bottom: .5rem;
+  }
+  #root header nav[aria-label="Main"] {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+    gap: .125rem;
+  }
+  #root header nav[aria-label="Main"] button {
+    padding-inline: .75rem;
+  }
+  #root header nav[aria-label="Main"] button > svg {
+    display: none !important;
+  }
+}
