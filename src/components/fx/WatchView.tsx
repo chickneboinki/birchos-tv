@@ -27,19 +27,30 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
   }, [type, id, s, e]);
   useEffect(() => {
     if (!d) return;
-    const started = Date.now() - last.current.time * 1000;
-    const save = () => saveProgress({ id, type, title: d.title ?? d.name ?? "", poster: d.poster_path ?? undefined, backdrop: d.backdrop_path ?? undefined, s, e, time: last.current.time, duration: last.current.duration || (d.runtime ? d.runtime * 60 : 0) });
+    const save = (flush = false) => {
+      if (last.current.time <= 0) return;
+      saveProgress({ id, type, title: d.title ?? d.name ?? "", poster: d.poster_path ?? undefined, backdrop: d.backdrop_path ?? undefined, s, e, time: last.current.time, duration: last.current.duration || (d.runtime ? d.runtime * 60 : 0) }, flush);
+    };
     const onMsg = (ev: MessageEvent) => {
-      if (!/framextv\.cc$/.test(new URL(ev.origin || "http://x").hostname)) return;
+      const frame = document.querySelector<HTMLIFrameElement>('iframe[title="BirchOS TV Stream Player"]');
+      if (ev.source !== frame?.contentWindow || ev.origin !== new URL(src).origin) return;
       const m = parsePlayerMessage(ev.data);
       if (m) last.current = { time: m.time, duration: m.duration || last.current.duration };
     };
-    // Fallback when the player doesn't report its time: count time spent on the page.
-    const tick = setInterval(() => { if (document.visibilityState === "visible") { last.current.time = Math.max(last.current.time, (Date.now() - started) / 1000); } save(); }, 10000);
+    const onPlayback = (event: Event) => {
+      const data = (event as CustomEvent<{ time: number; duration: number; flush: boolean }>).detail;
+      const m = parsePlayerMessage(data);
+      if (!m) return;
+      last.current = { time: m.time, duration: m.duration || last.current.duration };
+      if (data.flush) save(true);
+    };
+    const onHide = () => { if (document.visibilityState === "hidden") save(true); };
+    const tick = setInterval(() => save(), 10000);
     window.addEventListener("message", onMsg);
-    save();
-    return () => { clearInterval(tick); window.removeEventListener("message", onMsg); save(); };
-  }, [d, id, type, s, e]);
+    window.addEventListener("birchos-playback", onPlayback);
+    document.addEventListener("visibilitychange", onHide);
+    return () => { clearInterval(tick); window.removeEventListener("message", onMsg); window.removeEventListener("birchos-playback", onPlayback); document.removeEventListener("visibilitychange", onHide); save(true); };
+  }, [d, id, type, s, e, src]);
   const isAnime = !!d && d.original_language === "ja" && (d.genres ?? []).some((g: any) => g.id === 16);
   const aniName = d?.original_name ?? d?.original_title ?? d?.name ?? d?.title;
   const ani = useQuery({ enabled: isAnime && !!aniName, staleTime: Infinity, queryKey: ["anilist", aniName], queryFn: async () => {

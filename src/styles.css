@@ -361,3 +361,13 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
 }
 
 @keyframes party-float { 0% { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: 1; transform: translateY(-20px) scale(1.1); } 100% { transform: translateY(-260px) scale(1); opacity: 0; } }
+
+/* Fire TV keeps video decoding ahead of decorative compositing. */
+html[data-device="fire-tv"] *, html[data-device="fire-tv"] *::before, html[data-device="fire-tv"] *::after {
+  backdrop-filter: none !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-device="fire-tv"] img[class*="blur-"] { filter: none !important; }

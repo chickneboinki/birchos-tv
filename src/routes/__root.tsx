@@ -16,6 +16,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Personalization } from "@/components/fx/Personalization";
 import { Toaster } from "@/components/ui/sonner";
+import { isBirchLauncher } from "@/lib/launcher";
 
 function NotFoundComponent() {
   return (
@@ -137,6 +138,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => {
+    if (isBirchLauncher()) document.documentElement.dataset["device"] = "fire-tv";
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -195,13 +199,20 @@ function ImportedPageBridge() {
         }
       });
     };
+    let cleanTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleClean = () => {
+      if (cleanTimer) return;
+      cleanTimer = setTimeout(() => { cleanTimer = undefined; clean(); }, 250);
+    };
     const first = setTimeout(clean, 300);
-    const mo = new MutationObserver(clean);
+    const mo = new MutationObserver(records => {
+      if (records.some(record => record.addedNodes.length > 0)) scheduleClean();
+    });
     mo.observe(document.body, { childList: true, subtree: true });
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("click", onClick, true);
     document.addEventListener("input", onInput, true);
-    return () => { clearTimeout(first); clearTimeout(timer); document.removeEventListener("input", onInput, true); document.removeEventListener("keydown", onKey, true); document.removeEventListener("click", onClick, true); mo.disconnect(); };
+    return () => { clearTimeout(first); clearTimeout(timer); clearTimeout(cleanTimer); document.removeEventListener("input", onInput, true); document.removeEventListener("keydown", onKey, true); document.removeEventListener("click", onClick, true); mo.disconnect(); };
   }, [navigate]);
   return null;
 }

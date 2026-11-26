@@ -62,6 +62,20 @@ export async function openProxied(iframe: HTMLIFrameElement, url: string, active
   const runtime = (globalThis as unknown as Record<string, { Tap: { tap: (hook: unknown, callback: (event: { window: Window }) => void) => void } }>)["$scramjet"];
   playerLog("info", grant ? "Safari media grant ready" : "No Safari media grant (native video will bypass the relay)");
   runtime?.Tap.tap(frame.hooks.init.post, ({ window: win }) => {
+    // Read real playback time from the relay's video, including paused/seeked playback.
+    let reportedAt = 0;
+    for (const event of ["timeupdate", "pause", "seeked", "ended"]) {
+      win.addEventListener(event, e => {
+        const media = e.target as HTMLMediaElement | null;
+        if (!active() || !media || !Number.isFinite(media.currentTime) || media.currentTime <= 0) return;
+        if (event === "timeupdate" && Date.now() - reportedAt < 1000) return;
+        reportedAt = Date.now();
+        window.dispatchEvent(new CustomEvent("birchos-playback", { detail: {
+          time: media.currentTime, duration: Number.isFinite(media.duration) ? media.duration : 0,
+          flush: event !== "timeupdate",
+        } }));
+      }, true);
+    }
     // The framextv player asks its stream API for HEVC streams whenever the
     // browser claims HEVC support (iPad Safari does, desktop Chrome usually
     // does not). Those requests come back empty, so the player gave up and

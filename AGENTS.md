@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Keep the native launcher adapter in `src/lib/launcher.ts`; send media rows only, never auth tokens, to the APK bridge.
+- Relay video events supply playback position; do not estimate progress from time spent on the watch page, which includes paused and failed playback.
+- Keep launcher compatibility patches under `launcher-update/` and apply them in the external launcher's build; this web project remains TanStack Start.

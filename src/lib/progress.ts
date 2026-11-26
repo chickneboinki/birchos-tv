@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { getActiveProfile } from "@/lib/profiles";
+import { syncLauncherProgress } from "@/lib/launcher";
 
 export type Progress = { id: string; type: "movie" | "tv"; title: string; poster?: string | undefined; backdrop?: string | undefined; s?: number | undefined; e?: number | undefined; time: number; duration: number; updatedAt: number };
 const key = () => `birchos.progress.${getActiveProfile()?.id ?? "guest"}`;
@@ -11,15 +12,18 @@ export function readAll(): Progress[] {
 export function getProgress(type: string, id: string): Progress | undefined {
   return readAll().find(p => p.type === type && p.id === id);
 }
-const notify = () => window.dispatchEvent(new Event("birchos-progress"));
+const notify = () => {
+  syncLauncherProgress(readAll());
+  window.dispatchEvent(new Event("birchos-progress"));
+};
 
-export function saveProgress(p: Omit<Progress, "updatedAt">) {
+export function saveProgress(p: Omit<Progress, "updatedAt">, flush = false) {
   const list = readAll().filter(x => !(x.type === p.type && x.id === p.id));
   const done = p.duration > 0 && p.time / p.duration > 0.95;
   if (!done) list.unshift({ ...p, updatedAt: Date.now() });
   localStorage.setItem(key(), JSON.stringify(list.slice(0, 30)));
   notify();
-  void pushProgress(p, done);
+  void pushProgress(p, done, flush);
 }
 export function removeProgress(type: string, id: string) {
   localStorage.setItem(key(), JSON.stringify(readAll().filter(x => !(x.type === type && x.id === id))));
@@ -29,11 +33,11 @@ export function removeProgress(type: string, id: string) {
 }
 
 let lastPush = 0;
-async function pushProgress(p: Omit<Progress, "updatedAt">, done: boolean) {
+async function pushProgress(p: Omit<Progress, "updatedAt">, done: boolean, flush: boolean) {
   const prof = getActiveProfile();
   if (!prof) return;
   if (done) { await supabase.from("watch_progress").delete().match({ profile_id: prof.id, media_type: p.type, media_id: p.id }); return; }
-  if (Date.now() - lastPush < 10000) return; // throttle cloud writes
+  if (!flush && Date.now() - lastPush < 10000) return; // throttle cloud writes
   lastPush = Date.now();
   const { data: u } = await supabase.auth.getUser();
   if (!u.user) return;
@@ -49,6 +53,7 @@ export async function pullProgress() {
   const prof = getActiveProfile();
   if (!prof) return;
   const { data } = await supabase.from("watch_progress").select("*").eq("profile_id", prof.id).order("updated_at", { ascending: false }).limit(30);
+  if (getActiveProfile()?.id !== prof.id) return;
   if (!data) return;
   const list: Progress[] = data.map(r => ({ id: r.media_id, type: r.media_type as "movie" | "tv", title: r.title, poster: r.poster ?? undefined, backdrop: r.backdrop ?? undefined, s: r.season ?? undefined, e: r.episode ?? undefined, time: r.position, duration: r.duration, updatedAt: new Date(r.updated_at).getTime() }));
   localStorage.setItem(key(), JSON.stringify(list));
