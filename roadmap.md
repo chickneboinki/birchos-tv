@@ -1,0 +1,3 @@
+- [x] Create the media signing secret.
+- [x] Enable immediate username/password signup with optional email.
+- [x] Verify signup and signed media grants.
