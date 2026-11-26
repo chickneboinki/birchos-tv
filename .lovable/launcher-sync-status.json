@@ -1,0 +1,5 @@
+{
+  "website": { "status": "implemented", "publication": "requested", "verification": "Signed-in saveProgress forwards episode and position to native adapter; Cloud history reads back and temporary row was removed." },
+  "launcher": { "status": "released", "repository": "chickneboinki/birchosstorage-1", "commit": "223d430a9887776931af35272fcb2d9112c3a5f6", "release": "v68", "signed_build": "success", "url": "https://github.com/chickneboinki/birchosstorage-1/releases/download/v68/birchos-launcher.apk" },
+  "device_verification": { "status": "pending", "next_action": "Install v68 on Fire Stick, play a title, pause, return home, and reopen from Continue Watching. Real-device speed improvement and installation are unverified." }
+}

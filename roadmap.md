@@ -1,6 +1,7 @@
 - [x] Create the media signing secret.
 - [x] Enable immediate username/password signup with optional email.
 - [x] Verify signup and signed media grants.
-- [ ] Connect Movies progress to the Fire Stick launcher's Continue Watching.
-- [ ] Reduce unnecessary work on Fire Stick playback pages.
-- [ ] Push launcher update changes to chickneboinki/birchosstorage-1 and check the signed release.
+- [x] Connect Movies progress to the Fire Stick launcher's Continue Watching; verified adapter and Cloud readback.
+- [x] Reduce unnecessary work on Fire Stick playback pages.
+- [x] Push launcher changes to chickneboinki/birchosstorage-1; signed v68 APK released successfully.
+- [ ] Verify installation, actual playback, and return-to-launcher on a Fire Stick — requires the user's device and installation of v68.
