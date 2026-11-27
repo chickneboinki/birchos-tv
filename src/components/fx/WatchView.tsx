@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getProgress, parsePlayerMessage, saveProgress, fmt } from "@/lib/progress";
 import { bingeApiUrl } from "@/lib/server-order";
-import { onFullscreenChange, togglePlayerFullscreen } from "@/lib/player-fullscreen";
+import { isPlayerFullscreen, onFullscreenChange, togglePlayerFullscreen } from "@/lib/player-fullscreen";
 import { tmdb } from "@/lib/tmdb.functions";
 import { img, Player, Rail, Shell } from "./Shell";
 
@@ -65,7 +65,7 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [isFull, setIsFull] = useState(false);
   useEffect(() => {
-    const sync = () => setIsFull(!!document.fullscreenElement);
+    const sync = () => setIsFull(isPlayerFullscreen(frameRef.current));
     sync();
     return onFullscreenChange(sync);
   }, []);

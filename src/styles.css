@@ -417,3 +417,31 @@ html[data-device="fire-tv"] img[class*="blur-"] { filter: none !important; }
     display: none !important;
   }
 }
+
+/* Fire Stick / Amazon WebView video fullscreen: pin SurfaceView at (0,0) with no transforms. */
+video:fullscreen,
+video:-webkit-full-screen,
+video.player-fs,
+.player-fs {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  background: #000 !important;
+  z-index: 2147483647 !important;
+  transform: none !important;
+  filter: none !important;
+}
+html.player-fs-active,
+html.player-fs-active body,
+html.player-fs-active [data-player-wrapper] {
+  overflow: visible !important;
+  transform: none !important;
+  filter: none !important;
+}

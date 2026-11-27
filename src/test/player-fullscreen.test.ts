@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pickFullscreenTarget, togglePlayerFullscreen } from "@/lib/player-fullscreen";
 
 function attachFrame(withVideo?: boolean) {
@@ -33,6 +33,36 @@ describe("player fullscreen", () => {
   it("reports unsupported when the target cannot go fullscreen", async () => {
     const { f } = attachFrame(true);
     expect(await togglePlayerFullscreen(f)).toBe("unsupported");
+    f.remove();
+  });
+
+  it("resets scroll, prefers webkitEnterFullscreen, and restores scroll on exit", async () => {
+    const { f, video } = attachFrame(true);
+    if (!video) throw new Error("expected video");
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    document.documentElement.scrollTop = 520;
+    Object.defineProperty(window, "scrollY", { value: 520, configurable: true });
+
+    const enter = vi.fn();
+    const req = vi.fn();
+    Object.defineProperty(video, "webkitEnterFullscreen", { value: enter, configurable: true });
+    Object.defineProperty(video, "requestFullscreen", { value: req, configurable: true });
+
+    expect(await togglePlayerFullscreen(f)).toBe("entered");
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(document.documentElement.scrollTop).toBe(0);
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect(req).not.toHaveBeenCalled();
+    expect(video.classList.contains("player-fs")).toBe(true);
+    expect(document.documentElement.classList.contains("player-fs-active")).toBe(true);
+
+    video.dispatchEvent(new Event("webkitendfullscreen"));
+    expect(video.classList.contains("player-fs")).toBe(false);
+    expect(document.documentElement.classList.contains("player-fs-active")).toBe(false);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 520);
+    expect(document.documentElement.scrollTop).toBe(520);
+
+    scrollTo.mockRestore();
     f.remove();
   });
 });
