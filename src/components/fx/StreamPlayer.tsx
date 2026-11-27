@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type Hls from "hls.js";
-import { Captions, Check, ChevronDown, Expand, LoaderCircle, Pause, PictureInPicture2, Play, RotateCcw, Server, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { Captions, Expand, LoaderCircle, Pause, PictureInPicture2, Play, RotateCcw, Server, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fmt } from "@/lib/progress";
 import { isDirectMediaUrl, nextUntriedSource, resumePosition, SOURCE_TIMEOUT_MS, sourcesFor, type SourceStatus, type StreamSource } from "@/lib/stream-sources";
@@ -16,6 +16,7 @@ export function StreamPlayer({ src, title, poster, sources: supplied, videoRef }
   const tried = useRef(new Set<string>());
   const position = useRef(resumePosition(src));
   const wantPlay = useRef(true);
+  const playbackReady = useRef(false);
   const [active, setActive] = useState<StreamSource | undefined>(sources[0]);
   const [attempt, setAttempt] = useState(0);
   const [statuses, setStatuses] = useState<Record<string, SourceStatus>>({});
@@ -44,6 +45,8 @@ export function StreamPlayer({ src, title, poster, sources: supplied, videoRef }
   useEffect(() => {
     const v = video.current;
     if (!v || !active) return;
+    playbackReady.current = false;
+    const savedPosition = position.current;
     let disposed = false, failed = false, restored = false;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let hls: Hls | null = null;
@@ -66,14 +69,16 @@ export function StreamPlayer({ src, title, poster, sources: supplied, videoRef }
       setStatuses(s => ({ ...s, [active.id]: "Connected" }));
       if (!restored) {
         restored = true;
-        if (position.current > 0 && Number.isFinite(v.duration)) v.currentTime = Math.min(position.current, Math.max(0, v.duration - 0.1));
+        if (savedPosition > 0 && Number.isFinite(v.duration)) v.currentTime = Math.min(savedPosition, Math.max(0, v.duration - 0.1));
+        playbackReady.current = true;
         v.playbackRate = rateRef.current;
         if (wantPlay.current) void v.play().catch(() => { if (!disposed) { setPlaying(false); setMessage("Press play to start."); } });
       }
     };
     const waiting = () => { if (!v.paused && !v.ended) { setPhase("loading"); armTimeout(); } };
+    const paused = () => { if (restored) { clearTimeout(timeout); setPhase("ready"); } };
     const progress = () => { if (!v.paused && v.readyState >= 3) { clearTimeout(timeout); setPhase("ready"); } };
-    v.addEventListener("canplay", ready); v.addEventListener("error", fail); v.addEventListener("waiting", waiting); v.addEventListener("timeupdate", progress);
+    v.addEventListener("canplay", ready); v.addEventListener("error", fail); v.addEventListener("waiting", waiting); v.addEventListener("timeupdate", progress); v.addEventListener("pause", paused);
     armTimeout();
     if (active.kind === "hls") {
       void import("hls.js").then(({ default: HlsEngine }) => {
@@ -104,14 +109,14 @@ export function StreamPlayer({ src, title, poster, sources: supplied, videoRef }
       }).catch(fail);
     } else { v.src = active.url; v.load(); }
     return () => {
-      disposed = true; clearTimeout(timeout);
-      v.removeEventListener("canplay", ready); v.removeEventListener("error", fail); v.removeEventListener("waiting", waiting); v.removeEventListener("timeupdate", progress);
+      disposed = true; playbackReady.current = false; clearTimeout(timeout);
+      v.removeEventListener("canplay", ready); v.removeEventListener("error", fail); v.removeEventListener("waiting", waiting); v.removeEventListener("timeupdate", progress); v.removeEventListener("pause", paused);
       hls?.destroy(); engine.current = null; v.pause(); v.removeAttribute("src"); v.load();
     };
   }, [active, attempt, sources]);
 
   const publishTime = (flush: boolean) => {
-    const v = video.current; if (!v) return;
+    const v = video.current; if (!v || !playbackReady.current) return;
     position.current = v.currentTime; setTime(v.currentTime); setDuration(Number.isFinite(v.duration) ? v.duration : 0);
     window.dispatchEvent(new CustomEvent("birchos-playback", { detail: { time: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0, flush } }));
   };

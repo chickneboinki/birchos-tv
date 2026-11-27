@@ -71,9 +71,8 @@ function Room() {
     document.addEventListener("visibilitychange", on); window.addEventListener("online", on);
     return () => { document.removeEventListener("visibilitychange", on); window.removeEventListener("online", on); };
   }, [id]);
-  // The player loads once at the live moment; after that it is steered by remote commands
-  // (frameXTV accepts {action: play|pause|seek}) so nobody reloads when the host acts.
-  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  // Drive the independent video directly from the shared party clock.
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const partyRef = useRef<Party | null>(null); partyRef.current = party;
   const [mountKey, setMountKey] = useState(0);
   const [drag, setDrag] = useState<number | null>(null);
@@ -82,19 +81,7 @@ function Room() {
   useEffect(() => { mountedAt.current = Date.now(); readyRef.current = false; }, [mountKey, party?.playing]);
   const lastSeen = useRef({ time: -1, at: 0 });
   const lastSeek = useRef(0);
-  // Through Birch Relay the player lives in a same-origin frame, so its <video> can be driven
-  // directly; direct (cross-origin) frames are driven with frameXTV's postMessage commands.
-  const findVideo = (): HTMLVideoElement | null => {
-    const walk = (w: Window | null | undefined, depth: number): HTMLVideoElement | null => {
-      if (!w || depth > 4) return null;
-      try {
-        const doc = w.document; const v = doc.querySelector("video"); if (v) return v;
-        for (const f of Array.from(doc.querySelectorAll("iframe"))) { const r = walk(f.contentWindow, depth + 1); if (r) return r; }
-      } catch { /* cross-origin */ }
-      return null;
-    };
-    return walk(frameRef.current?.contentWindow, 0);
-  };
+  const findVideo = (): HTMLVideoElement | null => videoRef.current;
   const cmd = (m: { action: string; time?: number }) => {
     const v = findVideo();
     if (v) {
@@ -103,7 +90,6 @@ function Room() {
       if (m.action === "pause") v.pause();
       return;
     }
-    try { frameRef.current?.contentWindow?.postMessage(m, "*"); } catch { /* frame gone */ }
   };
   const applyState = (force = false) => { const p = partyRef.current; if (!p) return; const L = lastSeen.current; const est = L.time >= 0 ? L.time + (Date.now() - L.at) / 1000 : -99; const target = partyTime(p); if (force || Math.abs(est - target) > 2) cmd({ action: "seek", time: target }); cmd({ action: p.playing ? "play" : "pause" }); };
   useEffect(() => { applyState(true); }, [party?.state_at, party?.playing]);
@@ -123,13 +109,7 @@ function Room() {
     if (p.playing && drift > 5 && canSeek) void hostSync(time);
   };
   useEffect(() => {
-    const onMsg = (ev: MessageEvent) => {
-      const f = frameRef.current?.contentWindow; if (!f || ev.source !== f) return;
-      if (ev.data && typeof ev.data === "object" && (ev.data as any).event === "frameXTV:ready") { if (!readyRef.current) { readyRef.current = true; applyState(); } return; }
-      const m = parsePlayerMessage(ev.data); if (m) onTime(m.time);
-    };
-    window.addEventListener("message", onMsg);
-    // Read the relay player's clock directly, and keep its play/pause matched to the party.
+    // Read the actual video's clock, keeping playback matched to the party.
     const poll = setInterval(() => {
       const v = findVideo(), p = partyRef.current; if (!v || !p) return;
       if (!v.paused) onTime(v.currentTime);
@@ -137,7 +117,7 @@ function Room() {
     }, 1000);
     // Guests re-check every few seconds even if the player is quiet.
     const t = setInterval(() => { const p = partyRef.current; if (p && uidRef.current !== p.host_id) { const L = lastSeen.current; const est = L.time >= 0 ? L.time + (p.playing ? (Date.now() - L.at) / 1000 : 0) : -99; if (Math.abs(est - partyTime(p)) > 4) applyState(); } }, 8000);
-    return () => { window.removeEventListener("message", onMsg); clearInterval(t); clearInterval(poll); };
+    return () => { clearInterval(t); clearInterval(poll); };
   }, []);
   const uidRef = useRef(""); uidRef.current = uid;
   const hostSync = async (position: number) => {
@@ -183,7 +163,7 @@ function Room() {
       <div className={`grid gap-4 ${chatOpen ? "lg:grid-cols-[1fr_340px]" : ""}`}>
         <div className="min-w-0">
           <div className="relative">
-            {party.playing ? <StreamPlayer key={`${party.id}:${mountKey}`} frameRef={frameRef} src={partySrc(party, startAt)} title={`${party.title} watch party`} />
+            {party.playing ? <StreamPlayer key={`${party.id}:${mountKey}`} videoRef={videoRef} src={partySrc(party, startAt)} title={`${party.title} watch party`} />
             : <div className="relative w-full aspect-video rounded-lg overflow-hidden ring-1 ring-border bg-muted">
               {d?.backdrop_path && <img src={img(d.backdrop_path, "w1280")} alt="" className="absolute inset-0 size-full object-cover opacity-30" />}
               <div className="absolute inset-0 grid place-items-center text-center p-4"><div>

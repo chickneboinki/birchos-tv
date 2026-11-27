@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getProgress, parsePlayerMessage, saveProgress, fmt } from "@/lib/progress";
 import { tmdb } from "@/lib/tmdb.functions";
-import { img, Player, Rail, Shell } from "./Shell";
+import { img, Rail, Shell } from "./Shell";
 import { StreamPlayer } from "./StreamPlayer";
 
 const pill = "h-9 px-3.5 rounded-full border border-border bg-secondary/50 backdrop-blur text-[13px] font-bold inline-flex items-center gap-1.5 hover:bg-secondary transition-colors";

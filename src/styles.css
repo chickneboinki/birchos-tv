@@ -167,6 +167,15 @@
   }
 }
 
+/* Keep overlay controls legible regardless of imported page button rules. */
+.birch-player button {
+  color: var(--player-foreground);
+}
+.birch-player button:hover {
+  background-color: var(--player-panel);
+  color: var(--player-foreground);
+}
+
 /* site-import tokens: begin (generated; re-import replaces this block) */
 /* Imported clone roles use prefixed Tailwind utilities
    (bg-site-import-primary, text-site-import-foreground, …); edit the
