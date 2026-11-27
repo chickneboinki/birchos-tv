@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { playerLog, shortUrl } from "@/lib/player-log";
+import { FIRST_SERVER, orderServers } from "@/lib/server-order";
 
 type RawHeaders = [string, string][];
 const NULL_BODY = new Set([101, 103, 204, 205, 304]);
@@ -46,6 +47,11 @@ export class AstraRelayTransport {
   async init() { this.ready = true; }
 
   async request(remote: URL, method: string, body: BodyInit | null, headers: RawHeaders, signal: AbortSignal | undefined) {
+    // Start framextv streams on Super Barbarian when no server was explicitly chosen.
+    if (method === "GET" && remote.pathname === "/api/stream" && remote.searchParams.get("sub_type") !== "dub" && !remote.searchParams.get("provider")) {
+      remote = new URL(remote.href);
+      remote.searchParams.set("provider", FIRST_SERVER);
+    }
     // Video players fetch many small segments; one dropped relay request used to
     // stall playback. Retry idempotent reads (GET/HEAD) on transient failures.
     const retryable = method === "GET" || method === "HEAD";
@@ -65,9 +71,54 @@ export class AstraRelayTransport {
           return { ...res, body: new Blob([buf]).stream() as ReadableStream };
         }
         // Diagnostics: show what framextv's stream API actually returns to this device.
-        if (method === "GET" && res.body && remote.pathname === "/api/stream" && res.status < 400) {
+        if (method === "GET" && res.body && remote.pathname === "/api/providers" && res.status < 400) {
           const buf = await new Response(res.body).arrayBuffer();
-          playerLog("info", `stream response ${shortUrl(remote)}: ${new TextDecoder().decode(buf).replace(/\s+/g, " ").slice(0, 260)}`);
+          try {
+            const data = JSON.parse(new TextDecoder().decode(buf)) as { providers?: unknown[] };
+            if (Array.isArray(data.providers)) {
+              const ordered = new TextEncoder().encode(JSON.stringify({ ...data, providers: orderServers(data.providers) }));
+              const nextHeaders = res.headers.filter(([k]) => k.toLowerCase() !== "content-length");
+              return { ...res, headers: nextHeaders, body: new Blob([ordered]).stream() as ReadableStream };
+            }
+          } catch { /* preserve original body */ }
+          return { ...res, body: new Blob([buf]).stream() as ReadableStream };
+        }
+        if (method === "GET" && res.body && remote.pathname === "/api/stream") {
+          const buf = await new Response(res.body).arrayBuffer();
+          const text = new TextDecoder().decode(buf);
+          if (res.status < 400) playerLog("info", `stream response ${shortUrl(remote)}: ${text.replace(/\s+/g, " ").slice(0, 260)}`);
+          if (remote.searchParams.get("provider") === FIRST_SERVER && remote.searchParams.get("sub_type") !== "dub") {
+            let ok = false;
+            try {
+              const data = JSON.parse(text) as { success?: boolean; sources?: unknown[] };
+              ok = res.status < 400 && Boolean(data.success && data.sources?.length);
+            } catch { /* try next server */ }
+            if (!ok) {
+              try {
+                const listUrl = new URL("/api/providers", remote);
+                listUrl.searchParams.set("type", remote.searchParams.get("type") ?? "movie");
+                listUrl.searchParams.set("sub_type", "sub");
+                const listRes = await this.once(listUrl, "GET", null, headers, signal);
+                const listData = listRes.body ? JSON.parse(await new Response(listRes.body).text()) as { providers?: { id: string }[] } : {};
+                for (const provider of orderServers(listData.providers ?? [])) {
+                  if (!provider.id || provider.id === FIRST_SERVER || signal?.aborted) continue;
+                  const nextUrl = new URL(remote.href);
+                  nextUrl.searchParams.set("provider", provider.id);
+                  const nextRes = await this.once(nextUrl, "GET", null, headers, signal);
+                  if (!nextRes.body) continue;
+                  const nextBuf = await new Response(nextRes.body).arrayBuffer();
+                  const nextText = new TextDecoder().decode(nextBuf);
+                  try {
+                    const nextData = JSON.parse(nextText) as { success?: boolean; sources?: unknown[] };
+                    if (nextRes.status < 400 && nextData.success && nextData.sources?.length) {
+                      playerLog("info", `fallback stream ${provider.id}: ${nextText.replace(/\s+/g, " ").slice(0, 200)}`);
+                      return { ...nextRes, body: new Blob([nextBuf]).stream() as ReadableStream };
+                    }
+                  } catch { /* try next server */ }
+                }
+              } catch { /* preserve original response */ }
+            }
+          }
           return { ...res, body: new Blob([buf]).stream() as ReadableStream };
         }
         if (res.status >= 400) playerLog(res.status >= 500 ? "error" : "warn", `${res.status} ${method} ${shortUrl(remote)}`);

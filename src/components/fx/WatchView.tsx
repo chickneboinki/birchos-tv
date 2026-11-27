@@ -3,6 +3,7 @@ import { createParty } from "@/lib/party";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getProgress, parsePlayerMessage, saveProgress, fmt } from "@/lib/progress";
+import { bingeApiUrl } from "@/lib/server-order";
 import { tmdb } from "@/lib/tmdb.functions";
 import { img, Player, Rail, Shell } from "./Shell";
 
@@ -59,9 +60,11 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
   } });
   // Every title/episode starts on SUB; DUB only plays after the viewer picks it.
   const [audio, setAudio] = useState<"sub" | "dub">("sub");
-  useEffect(() => { setAudio("sub"); }, [id, s, e]);
+  const [source, setSource] = useState<"framextv" | "bingeapi">("framextv");
+  useEffect(() => { setAudio("sub"); setSource("framextv"); }, [id, s, e]);
   const aniId = ani.data;
-  if (isAnime && aniId && audio === "dub") src = `https://megaplay.buzz/stream/ani/${aniId}/${e ?? 1}/dub`;
+  if (source === "bingeapi") src = bingeApiUrl(type, id, s, e);
+  else if (isAnime && aniId && audio === "dub") src = `https://megaplay.buzz/stream/ani/${aniId}/${e ?? 1}/dub`;
   const startAt = fresh ? 0 : Math.floor(resume);
   const playSrc = startAt > 5 ? `${src}${src.includes("?") ? "&" : "?"}progress=${startAt}&t=${startAt}` : src;
   const navigate = useNavigate();
@@ -90,7 +93,14 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
           <div className="flex gap-2"><button className={pill} onClick={party}>🎉 Watch Party</button><button className={pill}>＋ Add to List</button><button className={pill} onClick={share}>⤴ Share</button></div>
         </div>
         {startAt > 5 && <div className="mt-4 flex items-center gap-3 text-sm text-muted-foreground"><span>Resumed at <b className="text-foreground">{fmt(startAt)}</b></span><button className="underline font-semibold text-foreground" onClick={() => { setFresh(true); last.current.time = 0; setKey(k => k + 1); }}>Start from beginning</button></div>}
-        {isAnime && aniId && <div className="mt-4 inline-flex rounded-full border border-border bg-secondary/50 p-1">{(["sub", "dub"] as const).map(a => <button key={a} onClick={() => setAudio(a)} className={`h-8 px-4 rounded-full text-[13px] font-bold uppercase ${audio === a ? "bg-foreground text-background" : "text-muted-foreground"}`}>{a}</button>)}</div>}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full border border-border bg-secondary/50 p-1">
+            {([["framextv", "FrameXTV"], ["bingeapi", "BingeAPI"]] as const).map(([key, label]) => (
+              <button key={key} onClick={() => setSource(key)} className={`h-8 px-4 rounded-full text-[13px] font-bold ${source === key ? "bg-foreground text-background" : "text-muted-foreground"}`}>{label}</button>
+            ))}
+          </div>
+          {source === "framextv" && isAnime && aniId && <div className="inline-flex rounded-full border border-border bg-secondary/50 p-1">{(["sub", "dub"] as const).map(a => <button key={a} onClick={() => setAudio(a)} className={`h-8 px-4 rounded-full text-[13px] font-bold uppercase ${audio === a ? "bg-foreground text-background" : "text-muted-foreground"}`}>{a}</button>)}</div>}
+        </div>
         <div className="mt-4"><Player key={key} src={playSrc} title="BirchOS TV Stream Player" /></div>
         <div className="mt-7 flex items-start justify-between gap-6 flex-wrap">
           <div className="max-w-2xl">
