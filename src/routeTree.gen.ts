@@ -16,7 +16,6 @@ import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MoviesRouteImport } from './routes/movies'
 import { Route as MyListRouteImport } from './routes/my-list'
 import { Route as PartyRouteImport } from './routes/party'
-import { Route as PlayerRouteImport } from './routes/player'
 import { Route as ProfilesRouteImport } from './routes/profiles'
 import { Route as ReelsRouteImport } from './routes/reels'
 import { Route as SearchRouteImport } from './routes/search'
@@ -68,11 +67,6 @@ const MyListRoute = MyListRouteImport.update({
 const PartyRoute = PartyRouteImport.update({
   id: '/party',
   path: '/party',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PlayerRoute = PlayerRouteImport.update({
-  id: '/player',
-  path: '/player',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfilesRoute = ProfilesRouteImport.update({
@@ -169,7 +163,6 @@ export interface FileRoutesByFullPath {
   '/movies': typeof MoviesRoute
   '/my-list': typeof MyListRoute
   '/party': typeof PartyRoute
-  '/player': typeof PlayerRoute
   '/profiles': typeof ProfilesRoute
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
@@ -196,7 +189,6 @@ export interface FileRoutesByTo {
   '/movies': typeof MoviesRoute
   '/my-list': typeof MyListRoute
   '/party': typeof PartyRoute
-  '/player': typeof PlayerRoute
   '/profiles': typeof ProfilesRoute
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
@@ -224,7 +216,6 @@ export interface FileRoutesById {
   '/movies': typeof MoviesRoute
   '/my-list': typeof MyListRoute
   '/party': typeof PartyRoute
-  '/player': typeof PlayerRoute
   '/profiles': typeof ProfilesRoute
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
@@ -253,7 +244,6 @@ export interface FileRouteTypes {
     | '/movies'
     | '/my-list'
     | '/party'
-    | '/player'
     | '/profiles'
     | '/reels'
     | '/search'
@@ -280,7 +270,6 @@ export interface FileRouteTypes {
     | '/movies'
     | '/my-list'
     | '/party'
-    | '/player'
     | '/profiles'
     | '/reels'
     | '/search'
@@ -307,7 +296,6 @@ export interface FileRouteTypes {
     | '/movies'
     | '/my-list'
     | '/party'
-    | '/player'
     | '/profiles'
     | '/reels'
     | '/search'
@@ -335,7 +323,6 @@ export interface RootRouteChildren {
   MoviesRoute: typeof MoviesRoute
   MyListRoute: typeof MyListRoute
   PartyRoute: typeof PartyRoute
-  PlayerRoute: typeof PlayerRoute
   ProfilesRoute: typeof ProfilesRoute
   ReelsRoute: typeof ReelsRoute
   SearchRoute: typeof SearchRoute
@@ -403,13 +390,6 @@ declare module '@tanstack/react-router' {
       path: '/party'
       fullPath: '/party'
       preLoaderRoute: typeof PartyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/player': {
-      id: '/player'
-      path: '/player'
-      fullPath: '/player'
-      preLoaderRoute: typeof PlayerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profiles': {
@@ -553,7 +533,6 @@ const rootRouteChildren: RootRouteChildren = {
   MoviesRoute: MoviesRoute,
   MyListRoute: MyListRoute,
   PartyRoute: PartyRoute,
-  PlayerRoute: PlayerRoute,
   ProfilesRoute: ProfilesRoute,
   ReelsRoute: ReelsRoute,
   SearchRoute: SearchRoute,

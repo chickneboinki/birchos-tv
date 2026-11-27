@@ -4,8 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getProgress, parsePlayerMessage, saveProgress, fmt } from "@/lib/progress";
 import { tmdb } from "@/lib/tmdb.functions";
-import { img, Rail, Shell } from "./Shell";
-import { StreamPlayer } from "./StreamPlayer";
+import { img, Player, Rail, Shell } from "./Shell";
 
 const pill = "h-9 px-3.5 rounded-full border border-border bg-secondary/50 backdrop-blur text-[13px] font-bold inline-flex items-center gap-1.5 hover:bg-secondary transition-colors";
 
@@ -92,7 +91,7 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
         </div>
         {startAt > 5 && <div className="mt-4 flex items-center gap-3 text-sm text-muted-foreground"><span>Resumed at <b className="text-foreground">{fmt(startAt)}</b></span><button className="underline font-semibold text-foreground" onClick={() => { setFresh(true); last.current.time = 0; setKey(k => k + 1); }}>Start from beginning</button></div>}
         {isAnime && aniId && <div className="mt-4 inline-flex rounded-full border border-border bg-secondary/50 p-1">{(["sub", "dub"] as const).map(a => <button key={a} onClick={() => setAudio(a)} className={`h-8 px-4 rounded-full text-[13px] font-bold uppercase ${audio === a ? "bg-foreground text-background" : "text-muted-foreground"}`}>{a}</button>)}</div>}
-        <div className="mt-4"><StreamPlayer key={key} src={playSrc} title={`${title}${year ? ` (${year})` : ""}${sub ? ` · ${sub}` : ""}`} poster={d?.backdrop_path ? img(d.backdrop_path, "w1280") : undefined} /></div>
+        <div className="mt-4"><Player key={key} src={playSrc} title="BirchOS TV Stream Player" /></div>
         <div className="mt-7 flex items-start justify-between gap-6 flex-wrap">
           <div className="max-w-2xl">
             <h1 className="font-display font-extrabold text-[clamp(28px,3.6vw,48px)] leading-[0.95] tracking-[-0.025em] [font-stretch:88%]">{title} <span className="text-base font-sans text-primary align-middle">★ {d?.vote_average?.toFixed(1)}</span></h1>

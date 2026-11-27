@@ -6,6 +6,3 @@
 - [x] Push launcher changes to chickneboinki/birchosstorage-1; signed v68 APK released successfully.
 - [ ] Verify installation, actual playback, and return-to-launcher on a Fire Stick — requires the user's device and installation of v68.
 - [x] Prioritize Super Barbarian, leave Royal Champion last, and strengthen web player pop-up protection.
-- [x] Build the independent ad-free player with real playback, quality selection, and bounded automatic fallback.
-- [x] Find and verify openly licensed stream sources; Big Buck Bunny plays at up to 1080p with two same-host renditions.
-- [ ] Connect commercial movies, TV, and anime — blocked on an authorized provider or licensed stream URLs; no working commercial sources were found.
