@@ -99,8 +99,8 @@ export function Status({ error }: { error?: unknown }) {
   return <p className="py-20 text-center text-muted-foreground">{error ? "Couldn't load titles right now. Please try again." : "Loading…"}</p>;
 }
 
-export function Player({ src, title }: { src: string; title: string }) {
-  return <StreamPlayer src={src} title={title} />;
+export function Player({ src, title, frameRef }: { src: string; title: string; frameRef?: { current: HTMLIFrameElement | null } }) {
+  return <StreamPlayer src={src} title={title} {...(frameRef ? { frameRef } : {})} />;
 }
 
 export function ProfileButton() {

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getProgress, parsePlayerMessage, saveProgress, fmt } from "@/lib/progress";
 import { bingeApiUrl } from "@/lib/server-order";
+import { onFullscreenChange, togglePlayerFullscreen } from "@/lib/player-fullscreen";
 import { tmdb } from "@/lib/tmdb.functions";
 import { img, Player, Rail, Shell } from "./Shell";
 
@@ -61,6 +62,17 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
   // Every title/episode starts on SUB; DUB only plays after the viewer picks it.
   const [audio, setAudio] = useState<"sub" | "dub">("sub");
   const [source, setSource] = useState<"framextv" | "bingeapi">("framextv");
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const [isFull, setIsFull] = useState(false);
+  useEffect(() => {
+    const sync = () => setIsFull(!!document.fullscreenElement);
+    sync();
+    return onFullscreenChange(sync);
+  }, []);
+  const fullscreen = async () => {
+    const result = await togglePlayerFullscreen(frameRef.current);
+    if (result === "unsupported") setIsFull(false);
+  };
   useEffect(() => { setAudio("sub"); setSource("framextv"); }, [id, s, e]);
   const aniId = ani.data;
   if (source === "bingeapi") src = bingeApiUrl(type, id, s, e);
@@ -101,7 +113,11 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
           </div>
           {source === "framextv" && isAnime && aniId && <div className="inline-flex rounded-full border border-border bg-secondary/50 p-1">{(["sub", "dub"] as const).map(a => <button key={a} onClick={() => setAudio(a)} className={`h-8 px-4 rounded-full text-[13px] font-bold uppercase ${audio === a ? "bg-foreground text-background" : "text-muted-foreground"}`}>{a}</button>)}</div>}
         </div>
-        <div className="mt-4"><Player key={key} src={playSrc} title="BirchOS TV Stream Player" /></div>
+        <div className="mt-4"><Player key={key} src={playSrc} title="BirchOS TV Stream Player" frameRef={frameRef} /></div>
+        <div className="mt-3 flex items-center gap-3 flex-wrap">
+          <button className={pill} onClick={fullscreen} aria-pressed={isFull}>{isFull ? "⤡ Exit Fullscreen" : "⛶ Fullscreen"}</button>
+          <span className="text-xs text-muted-foreground">Fills the screen the same way the player's own fullscreen button does.</span>
+        </div>
         <div className="mt-7 flex items-start justify-between gap-6 flex-wrap">
           <div className="max-w-2xl">
             <h1 className="font-display font-extrabold text-[clamp(28px,3.6vw,48px)] leading-[0.95] tracking-[-0.025em] [font-stretch:88%]">{title} <span className="text-base font-sans text-primary align-middle">★ {d?.vote_average?.toFixed(1)}</span></h1>
