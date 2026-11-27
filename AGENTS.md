@@ -34,3 +34,6 @@ use the editor.
 - Keep launcher compatibility patches under `launcher-update/` and apply them in the external launcher's build; this web project remains TanStack Start.
 - Keep imported header breakpoint overrides in global CSS so all imported content pages retain the same navigation behavior without duplicating changes.
 - Route framextv playback through Birch Relay so provider ordering and popup protection apply before external player scripts run.
+- The independent player loads direct authorized HLS/MP4 media from `src/lib/stream-sources.ts`; legacy embed URLs are catalog identifiers only, so no provider scripts or ad frames execute.
+- Load hls.js only inside the browser playback effect and destroy it on source changes; SSR must not evaluate the media engine.
+- Use bounded sequential source fallback and real video events for resume and progress; paused playback must never trigger a server switch.

@@ -57,6 +57,12 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
+  --color-player-background: var(--player-background);
+  --color-player-panel: var(--player-panel);
+  --color-player-foreground: var(--player-foreground);
+  --color-player-muted: var(--player-muted);
+  --color-player-border: var(--player-border);
+  --color-player-success: var(--player-success);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -73,6 +79,12 @@
 }
 
 :root {
+  --player-background: oklch(0.08 0 0);
+  --player-panel: oklch(0.18 0.004 285);
+  --player-foreground: oklch(0.98 0 0);
+  --player-muted: oklch(0.66 0 0);
+  --player-border: oklch(1 0 0 / 18%);
+  --player-success: oklch(0.75 0.16 165);
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);

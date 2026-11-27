@@ -6,3 +6,5 @@
 - [x] Push launcher changes to chickneboinki/birchosstorage-1; signed v68 APK released successfully.
 - [ ] Verify installation, actual playback, and return-to-launcher on a Fire Stick — requires the user's device and installation of v68.
 - [x] Prioritize Super Barbarian, leave Royal Champion last, and strengthen web player pop-up protection.
+- [ ] Build the independent ad-free player with real playback, quality selection, and bounded automatic fallback.
+- [ ] Find and verify openly licensed stream sources; commercial catalog coverage requires authorized sources.
