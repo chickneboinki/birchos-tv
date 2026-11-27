@@ -33,3 +33,4 @@ use the editor.
 - Relay video events supply playback position; do not estimate progress from time spent on the watch page, which includes paused and failed playback.
 - Keep launcher compatibility patches under `launcher-update/` and apply them in the external launcher's build; this web project remains TanStack Start.
 - Keep imported header breakpoint overrides in global CSS so all imported content pages retain the same navigation behavior without duplicating changes.
+- Route framextv playback through Birch Relay so provider ordering and popup protection apply before external player scripts run.

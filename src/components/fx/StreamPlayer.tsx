@@ -2,16 +2,18 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { PLAYER_SANDBOX, usePreferences } from "@/lib/preferences";
+import { withPreferredServer } from "@/lib/server-order";
 import { clearPlayerLog, getPlayerLog, playerLog, shortUrl, subscribePlayerLog } from "@/lib/player-log";
 
 // MegaPlay refuses sandboxed iframes, so it always plays through Birch Relay,
 // which applies the same restrictions via response CSP instead of the attribute.
-const needsRelay = (src: string) => src.includes("megaplay.buzz");
+const needsRelay = (src: string) => src.includes("megaplay.buzz") || src.startsWith("https://framextv.cc/embed/");
 // With the proxy on, every stream source (frameXTV movies, SUB, DUB) goes
 // through Birch Relay. Only YouTube trailers stay direct; they break when rewritten.
 const directOnly = (src: string) => /^https:\/\/([a-z0-9-]+\.)*(youtube-nocookie\.com)\//.test(src);
 
-export function StreamPlayer({ src, title, frameRef }: { src: string; title: string; frameRef?: { current: HTMLIFrameElement | null } }) {
+export function StreamPlayer({ src: rawSrc, title, frameRef }: { src: string; title: string; frameRef?: { current: HTMLIFrameElement | null } }) {
+  const src = withPreferredServer(rawSrc);
   const prefs = usePreferences();
   const skipRelay = directOnly(src);
   const mode = needsRelay(src) || (prefs.proxy === "birch" && !skipRelay) ? "birch" : "none";

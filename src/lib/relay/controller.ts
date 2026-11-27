@@ -1,5 +1,6 @@
 import { AstraRelayTransport } from "./transport";
 import { playerLog, shortUrl } from "@/lib/player-log";
+import { FIRST_SERVER, orderServers } from "@/lib/server-order";
 
 type Frame = { go: (url: string) => void; hooks: { init: { post: unknown } } };
 type Controller = { wait: () => Promise<void>; createFrame: (iframe: HTMLIFrameElement) => Frame; setupMessagePort: () => void; guardServiceWorkerRevive: boolean };
@@ -111,6 +112,37 @@ export async function openProxied(iframe: HTMLIFrameElement, url: string, active
     }
     // Suppress popup attempts before the source can cache window.open.
     win.open = () => null;
+    // Keep Royal Champion as the final automatic/manual fallback.
+    const pageFetch = win.fetch.bind(win);
+    win.fetch = async (...args: Parameters<typeof fetch>) => {
+      const res = await pageFetch(...args);
+      const reqUrl = args[0] instanceof Request ? args[0].url : String(args[0]);
+      const parsed = new URL(reqUrl, url);
+      if (parsed.pathname === "/api/stream" && parsed.searchParams.get("provider") === FIRST_SERVER && parsed.searchParams.get("sub_type") !== "dub") {
+        try {
+          const data = await res.clone().json() as { success?: boolean; sources?: unknown[] };
+          if (res.ok && data.success && data.sources?.length) return res;
+          const listUrl = new URL("/api/providers", parsed);
+          listUrl.searchParams.set("type", parsed.searchParams.get("type") ?? "movie");
+          listUrl.searchParams.set("sub_type", "sub");
+          const list = await (await pageFetch(listUrl.toString(), args[1])).json() as { providers?: { id: string }[] };
+          for (const provider of orderServers(list.providers ?? [])) {
+            if (!provider.id || provider.id === FIRST_SERVER || !active()) continue;
+            parsed.searchParams.set("provider", provider.id);
+            const next = await pageFetch(parsed.toString(), args[1]);
+            const result = await next.clone().json() as { success?: boolean; sources?: unknown[] };
+            if (next.ok && result.success && result.sources?.length) return next;
+          }
+        } catch { /* preserve the source's normal error handling */ }
+        return res;
+      }
+      if (!reqUrl.includes("/api/providers")) return res;
+      try {
+        const data = await res.clone().json() as { providers?: unknown[] };
+        if (!Array.isArray(data.providers)) return res;
+        return new Response(JSON.stringify({ ...data, providers: orderServers(data.providers) }), { status: res.status, statusText: res.statusText, headers: res.headers });
+      } catch { return res; }
+    };
     // Anti-devtools scripts (e.g. disable-devtool) time console.table/log and
     // treat the relay's slower proxied console as "devtools open", then blank
     // the player. Silent console methods give them nothing to measure.
@@ -165,6 +197,10 @@ export async function openProxied(iframe: HTMLIFrameElement, url: string, active
       const element = event.target;
       const link = element && typeof element === "object" && "closest" in element ? (element as Element).closest("a") : null;
       if (link && ["_blank", "_top", "_parent"].includes(link.target.toLowerCase())) { event.preventDefault(); event.stopImmediatePropagation(); }
+    }, true);
+    win.addEventListener("submit", event => {
+      const form = event.target as HTMLFormElement | null;
+      if (form && ["_blank", "_top", "_parent"].includes(form.target?.toLowerCase())) { event.preventDefault(); event.stopImmediatePropagation(); }
     }, true);
   });
   frame.go(url);
