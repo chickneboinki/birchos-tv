@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { tmdb } from "@/lib/tmdb.functions";
 import { WatchView } from "@/components/fx/WatchView";
@@ -12,14 +12,29 @@ export const Route = createFileRoute("/watch_/tv/$id")({
 function WatchTv() {
   const { id } = Route.useParams();
   const { s, e } = Route.useSearch();
+  const navigate = useNavigate();
   const show = useQuery({ queryKey: ["detail", "tv", id], queryFn: () => tmdb({ data: { path: `/tv/${id}`, params: { append_to_response: "credits,videos,recommendations" } } }) });
   const season = useQuery({ queryKey: ["season", id, s], queryFn: () => tmdb({ data: { path: `/tv/${id}/season/${s}` } }) });
   const seasons = (show.data?.seasons ?? []).filter((x: any) => x.season_number > 0);
   return (
-    <WatchView id={id} type="tv" s={s} e={e} sub={`S${s} · E${e}`} src={`https://framextv.cc/embed/${id}/${s}/${e}?autoplay=1`}>
-        <div className="flex gap-2 overflow-x-auto mt-8">
-          {seasons.map((x: any) => <Link key={x.id} to="/watch/tv/$id" params={{ id }} search={{ s: x.season_number, e: 1 }} className={`h-9 px-4 shrink-0 inline-flex items-center rounded-full text-sm font-semibold ${x.season_number === s ? "bg-foreground text-background" : "bg-secondary"}`}>Season {x.season_number}</Link>)}
-        </div>
+    <WatchView id={id} type="tv" s={s} e={e} sub={`S${s} · E${e}`} src={`https://framextv.cc/embed/tv/${id}/${s}/${e}?season=${s}&episode=${e}&autoplay=1`}>
+        {seasons.length > 0 && (
+          <div className="mt-8 flex items-center gap-3">
+            <label htmlFor="season-select" className="text-sm font-semibold text-muted-foreground">Season</label>
+            <select
+              id="season-select"
+              value={s}
+              onChange={ev => navigate({ to: "/watch/tv/$id", params: { id }, search: { s: Number(ev.target.value), e: 1 } })}
+              className="h-10 min-w-44 rounded-full border border-border bg-secondary px-4 pr-8 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              {seasons.map((x: any) => (
+                <option key={x.id} value={x.season_number} className="bg-background text-foreground">
+                  {x.name || `Season ${x.season_number}`}{x.episode_count ? ` (${x.episode_count} eps)` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-6">
           {(season.data?.episodes ?? []).map((ep: any) => (
             <Link key={ep.id} to="/watch/tv/$id" params={{ id }} search={{ s, e: ep.episode_number }} className={`flex gap-3 p-2 rounded-2xl ${ep.episode_number === e ? "bg-secondary" : "hover:bg-secondary/60"}`}>

@@ -11,11 +11,13 @@ export const partyTime = (p: Pick<Party, "playing" | "position" | "state_at">, n
 
 export const partySrc = (p: Pick<Party, "media_type" | "media_id" | "season" | "episode" | "audio" | "anilist_id">, at: number) => {
   if (p.audio === "dub" && p.anilist_id) return `https://megaplay.buzz/stream/ani/${p.anilist_id}/${p.episode ?? 1}/dub`;
-  const base = p.media_type === "tv" ? `https://framextv.cc/embed/${p.media_id}/${p.season ?? 1}/${p.episode ?? 1}` : `https://framextv.cc/embed/${p.media_id}`;
+  const season = p.season ?? 1;
+  const episode = p.episode ?? 1;
+  const base = p.media_type === "tv" ? `https://framextv.cc/embed/tv/${p.media_id}/${season}/${episode}` : `https://framextv.cc/embed/${p.media_id}`;
   const t = Math.floor(at);
   // Always pass an explicit start (t=0 included) so the player never resumes a
   // viewer's own old progress instead of the party time.
-  return `${base}?autoplay=1&t=${Math.max(0, t)}`;
+  return p.media_type === "tv" ? `${base}?season=${season}&episode=${episode}&autoplay=1&t=${Math.max(0, t)}` : `${base}?autoplay=1&t=${Math.max(0, t)}`;
 };
 
 export async function createParty(input: { media_type: "movie" | "tv"; media_id: string; title: string; poster?: string | null; season?: number; episode?: number; is_private: boolean; name?: string; audio?: "sub" | "dub"; anilist_id?: number | null; position?: number }) {
