@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getProgress, parsePlayerMessage, saveProgress, fmt } from "@/lib/progress";
 import { bingeApiUrl } from "@/lib/server-order";
 import { isPlayerFullscreen, onFullscreenChange, togglePlayerFullscreen } from "@/lib/player-fullscreen";
-import { fetchAnimeSkipTimes, getPlaybackAutoPrefs, seekRelayVideo, setPlaybackAutoPrefs, type PlaybackAutoPrefs, type SkipTimes } from "@/lib/playback-automation";
+import { getPlaybackAutoPrefs, setPlaybackAutoPrefs, type PlaybackAutoPrefs } from "@/lib/playback-automation";
 import { tmdb } from "@/lib/tmdb.functions";
 import { img, Player, Rail, Shell } from "./Shell";
 
@@ -22,9 +22,6 @@ export function WatchView({ id, type, src, sub, s, e, nextEpisode, children }: {
   autoPrefsRef.current = autoPrefs;
   const keepFullscreenRef = useRef(false);
   const advancedRef = useRef(false);
-  const skippedIntroRef = useRef(false);
-  const skippedOutroRef = useRef(false);
-  const skipTimesRef = useRef<SkipTimes>({});
   useEffect(() => { setAutoPrefs(getPlaybackAutoPrefs()); }, []);
   useEffect(() => { advancedRef.current = false; }, [id, s, e]);
   const updateAutoPref = (patch: Partial<PlaybackAutoPrefs>) => setAutoPrefs(setPlaybackAutoPrefs(patch));
@@ -62,21 +59,6 @@ export function WatchView({ id, type, src, sub, s, e, nextEpisode, children }: {
         keepFullscreenRef.current = false;
         if (!isPlayerFullscreen(frameRef.current)) void togglePlayerFullscreen(frameRef.current);
       }
-      const st = skipTimesRef.current;
-      if (st.intro && autoPrefsRef.current.autoSkipIntro && !skippedIntroRef.current && m.time >= st.intro.startTime && m.time < st.intro.endTime - 1) {
-        skippedIntroRef.current = true;
-        seekRelayVideo(frameRef.current, st.intro.endTime);
-      }
-      if (st.outro && autoPrefsRef.current.autoSkipOutro && !skippedOutroRef.current && m.time >= st.outro.startTime && m.time < st.outro.endTime - 1) {
-        skippedOutroRef.current = true;
-        if (type === "tv" && autoPrefsRef.current.autoNextEpisode && nextEpisode && !advancedRef.current) {
-          advancedRef.current = true;
-          keepFullscreenRef.current = isPlayerFullscreen(frameRef.current);
-          navigate({ to: "/watch/tv/$id", params: { id }, search: { s: nextEpisode.s, e: nextEpisode.e } });
-          return;
-        }
-        seekRelayVideo(frameRef.current, st.outro.endTime);
-      }
       const atEnd = Boolean(data.ended) || (m.duration > 60 && m.time >= m.duration - 2);
       if (type === "tv" && atEnd && autoPrefsRef.current.autoNextEpisode && nextEpisode && !advancedRef.current) {
         advancedRef.current = true;
@@ -94,9 +76,8 @@ export function WatchView({ id, type, src, sub, s, e, nextEpisode, children }: {
   const isAnime = !!d && d.original_language === "ja" && (d.genres ?? []).some((g: any) => g.id === 16);
   const aniName = d?.original_name ?? d?.original_title ?? d?.name ?? d?.title;
   const ani = useQuery({ enabled: isAnime && !!aniName, staleTime: Infinity, queryKey: ["anilist", aniName], queryFn: async () => {
-    const r = await fetch("https://graphql.anilist.co", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: "query($q:String){Media(search:$q,type:ANIME){id idMal}}", variables: { q: aniName } }) });
-    const media = (await r.json())?.data?.Media as { id?: number; idMal?: number } | undefined;
-    return media?.id ? { id: media.id, malId: media.idMal ?? null } : null;
+    const r = await fetch("https://graphql.anilist.co", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: "query($q:String){Media(search:$q,type:ANIME){id}}", variables: { q: aniName } }) });
+    return ((await r.json())?.data?.Media?.id as number | undefined) ?? null;
   } });
   // Every title/episode starts on SUB; DUB only plays after the viewer picks it.
   const [audio, setAudio] = useState<"sub" | "dub">("sub");
@@ -112,32 +93,8 @@ export function WatchView({ id, type, src, sub, s, e, nextEpisode, children }: {
     const result = await togglePlayerFullscreen(frameRef.current);
     if (result === "unsupported") setIsFull(false);
   };
-  useEffect(() => { setAudio("sub"); setSource("framextv"); }, [id]);
-  useEffect(() => { skippedIntroRef.current = false; skippedOutroRef.current = false; }, [id, s, e, audio]);
-  const aniId = ani.data?.id ?? null;
-  const malId = ani.data?.malId ?? null;
-  const skipTimesQuery = useQuery({
-    enabled: isAnime && !!malId && audio === "sub",
-    staleTime: 1000 * 60 * 30,
-    queryKey: ["aniskip", malId, e ?? 1],
-    queryFn: () => fetchAnimeSkipTimes(malId!, e ?? 1),
-  });
-  skipTimesRef.current = audio === "sub" ? (skipTimesQuery.data ?? {}) : {};
-  useEffect(() => {
-    if (!d) return;
-    const goToNextEpisode = () => {
-      if (type !== "tv" || !nextEpisode || advancedRef.current) return;
-      advancedRef.current = true;
-      keepFullscreenRef.current = isPlayerFullscreen(frameRef.current);
-      navigate({ to: "/watch/tv/$id", params: { id }, search: { s: nextEpisode.s, e: nextEpisode.e } });
-    };
-    const onAutoSkip = (event: Event) => {
-      const kind = (event as CustomEvent<{ kind?: string }>).detail?.kind;
-      if (kind === "outro" && autoPrefsRef.current.autoNextEpisode) goToNextEpisode();
-    };
-    window.addEventListener("birchos-autoskip", onAutoSkip);
-    return () => { window.removeEventListener("birchos-autoskip", onAutoSkip); };
-  }, [d, id, type, nextEpisode, navigate]);
+  useEffect(() => { setAudio("sub"); setSource("framextv"); }, [id, s, e]);
+  const aniId = ani.data;
   if (source === "bingeapi") src = bingeApiUrl(type, id, s, e);
   else if (isAnime && aniId && audio === "dub") src = `https://megaplay.buzz/stream/ani/${aniId}/${e ?? 1}/dub`;
   const startAt = fresh ? 0 : Math.floor(resume);

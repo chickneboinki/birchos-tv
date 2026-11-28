@@ -71,49 +71,6 @@ export function tryAutoSkipInDocument(doc: Document | null, prefs: PlaybackAutoP
   return null;
 }
 
-export type SkipInterval = { startTime: number; endTime: number };
-export type SkipTimes = { intro?: SkipInterval; outro?: SkipInterval };
-
-export async function fetchAnimeSkipTimes(malId: number, episode: number): Promise<SkipTimes> {
-  try {
-    const res = await fetch(
-      `https://api.aniskip.com/v2/skip-times/${malId}/${episode}?types[]=op&types[]=ed&episodeLength=0`
-    );
-    if (!res.ok) return {};
-    const data = (await res.json()) as {
-      found?: boolean;
-      results?: Array<{ skipType?: string; interval?: { startTime?: number; endTime?: number } }>;
-    };
-    if (!data.found || !Array.isArray(data.results)) return {};
-    const out: SkipTimes = {};
-    for (const r of data.results) {
-      const start = r.interval?.startTime;
-      const end = r.interval?.endTime;
-      if (typeof start !== "number" || typeof end !== "number" || end <= start) continue;
-      if (r.skipType === "op" && !out.intro) out.intro = { startTime: start, endTime: end };
-      if (r.skipType === "ed" && !out.outro) out.outro = { startTime: start, endTime: end };
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-export function seekRelayVideo(iframe: HTMLIFrameElement | null, targetTime: number): boolean {
-  if (!iframe || !Number.isFinite(targetTime) || targetTime < 0) return false;
-  try {
-    const doc = iframe.contentDocument;
-    if (!doc) return false;
-    const videos = Array.from(doc.querySelectorAll("video"));
-    const video = videos.find(v => !v.paused && v.readyState > 0) ?? videos.find(v => v.readyState > 0) ?? videos[0];
-    if (!video) return false;
-    video.currentTime = targetTime;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function computeNextEpisode(
   seasons: Array<{ season_number: number; episode_count?: number }>,
   currentSeason: number,
@@ -121,10 +78,10 @@ export function computeNextEpisode(
   currentSeasonEpisodeCount?: number,
 ): { s: number; e: number } | null {
   const seasonInfo = seasons.find(x => x.season_number === currentSeason);
-  const loadedCount = currentSeasonEpisodeCount && currentSeasonEpisodeCount > 0 ? currentSeasonEpisodeCount : 0;
-  const total = loadedCount || (seasonInfo?.episode_count ?? 0);
-  if (total === 0) return { s: currentSeason, e: currentEpisode + 1 };
-  if (currentEpisode < total) return { s: currentSeason, e: currentEpisode + 1 };
+  const total = currentSeasonEpisodeCount ?? seasonInfo?.episode_count ?? 0;
+  if (total > 0 && currentEpisode < total) {
+    return { s: currentSeason, e: currentEpisode + 1 };
+  }
   const nextSeason = seasons
     .filter(x => x.season_number > currentSeason)
     .sort((a, b) => a.season_number - b.season_number)[0];

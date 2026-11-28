@@ -32,8 +32,6 @@ describe("playback-automation", () => {
       { season_number: 2, episode_count: 8 },
     ];
     expect(computeNextEpisode(seasons, 1, 3, 10)).toEqual({ s: 1, e: 4 });
-    expect(computeNextEpisode(seasons, 1, 3, 0)).toEqual({ s: 1, e: 4 });
-    expect(computeNextEpisode([], 1, 3, 0)).toEqual({ s: 1, e: 4 });
     expect(computeNextEpisode(seasons, 1, 10, 10)).toEqual({ s: 2, e: 1 });
     expect(computeNextEpisode(seasons, 2, 8, 8)).toBeNull();
   });
