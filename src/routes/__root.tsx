@@ -138,26 +138,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const path = useImportedMatches({ select: matches => matches.at(-1)?.pathname });
   useEffect(() => {
     if (isBirchLauncher()) document.documentElement.dataset["device"] = "fire-tv";
-    let cancelled = false;
-    const warm = async () => {
-      const { supabase } = await import("@/integrations/supabase/client");
-      const { data } = await supabase.auth.getSession();
-      if (cancelled || !data.session || document.visibilityState === "hidden") return;
-      const relay = await import("@/lib/relay/controller");
-      if (!cancelled) await relay.warmRelay();
-    };
-    const start = () => { void warm().catch(() => { /* Player retries normally on demand. */ }); };
-    const idle = window.requestIdleCallback?.(start, { timeout: 4000 });
-    const timer = idle === undefined ? setTimeout(start, 2500) : undefined;
-    return () => {
-      cancelled = true;
-      if (idle !== undefined) window.cancelIdleCallback(idle);
-      clearTimeout(timer);
-    };
-  }, [path]);
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

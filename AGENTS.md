@@ -34,6 +34,3 @@ use the editor.
 - Keep launcher compatibility patches under `launcher-update/` and apply them in the external launcher's build; this web project remains TanStack Start.
 - Keep imported header breakpoint overrides in global CSS so all imported content pages retain the same navigation behavior without duplicating changes.
 - Route framextv playback through Birch Relay so provider ordering and popup protection apply before external player scripts run.
-- Warm Relay during signed-in idle time without fetching titles, and pass media bodies through without full buffering so startup avoids extra work and memory.
-- Race at most two backup providers per batch with cancellation and timeouts; reserve the last-ranked provider for its own final batch to preserve backup priority.
-- Cache only verified relay claims by token digest for at most 60 seconds and never past JWT expiry, capped at 256 entries per worker; this is disposable acceleration, not durable auth state.
