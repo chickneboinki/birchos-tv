@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { playerLog, shortUrl } from "@/lib/player-log";
 import { FIRST_SERVER, orderServers } from "@/lib/server-order";
+import { raceBackupProviders } from "./fallback";
 
 type RawHeaders = [string, string][];
 const NULL_BODY = new Set([101, 103, 204, 205, 304]);
@@ -63,13 +64,9 @@ export class AstraRelayTransport {
           await retryDelay(backoff(attempt), signal);
           continue;
         }
-        // Media segments: read the whole body here so a connection dropped
-        // mid-download is retried instead of surfacing as a player error
-        // (e.g. JW Player 239000, stalls, or audio dropping out).
-        if (method === "GET" && res.body && isMediaSegment(remote, res.headers)) {
-          const buf = await new Response(res.body).arrayBuffer();
-          return { ...res, body: new Blob([buf]).stream() as ReadableStream };
-        }
+        // Pass segments through as bytes arrive. The media engine handles
+        // mid-body retries; replaying after bytes were delivered would corrupt them.
+        if (method === "GET" && res.body && isMediaSegment(remote, res.headers)) return res;
         // Diagnostics: show what framextv's stream API actually returns to this device.
         if (method === "GET" && res.body && remote.pathname === "/api/providers" && res.status < 400) {
           const buf = await new Response(res.body).arrayBuffer();
@@ -100,21 +97,24 @@ export class AstraRelayTransport {
                 listUrl.searchParams.set("sub_type", "sub");
                 const listRes = await this.once(listUrl, "GET", null, headers, signal);
                 const listData = listRes.body ? JSON.parse(await new Response(listRes.body).text()) as { providers?: { id: string }[] } : {};
-                for (const provider of orderServers(listData.providers ?? [])) {
-                  if (!provider.id || provider.id === FIRST_SERVER || signal?.aborted) continue;
+                const fallback = await raceBackupProviders(listData.providers ?? [], async (id, backupSignal) => {
                   const nextUrl = new URL(remote.href);
-                  nextUrl.searchParams.set("provider", provider.id);
-                  const nextRes = await this.once(nextUrl, "GET", null, headers, signal);
-                  if (!nextRes.body) continue;
+                  nextUrl.searchParams.set("provider", id);
+                  const nextRes = await this.once(nextUrl, "GET", null, headers, backupSignal);
+                  if (!nextRes.body) return null;
                   const nextBuf = await new Response(nextRes.body).arrayBuffer();
                   const nextText = new TextDecoder().decode(nextBuf);
                   try {
                     const nextData = JSON.parse(nextText) as { success?: boolean; sources?: unknown[] };
                     if (nextRes.status < 400 && nextData.success && nextData.sources?.length) {
-                      playerLog("info", `fallback stream ${provider.id}: ${nextText.replace(/\s+/g, " ").slice(0, 200)}`);
-                      return { ...nextRes, body: new Blob([nextBuf]).stream() as ReadableStream };
+                      return { id, response: { ...nextRes, body: new Blob([nextBuf]).stream() as ReadableStream } };
                     }
                   } catch { /* try next server */ }
+                  return null;
+                }, signal);
+                if (fallback) {
+                  playerLog("info", `fallback stream ${fallback.id}`);
+                  return { ...fallback.response, headers: fallback.response.headers.filter(([k]) => k.toLowerCase() !== "content-length") };
                 }
               } catch { /* preserve original response */ }
             }

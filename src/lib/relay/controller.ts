@@ -38,18 +38,28 @@ async function controller(): Promise<Controller> {
   })().catch(error => { pending = null; throw error; });
   return pending;
 }
-let grantCache: { value: string; until: number } | null = null;
+/** Initialize locally during idle time without requesting any movie stream. */
+export async function warmRelay(): Promise<void> {
+  await Promise.all([controller(), mediaGrant()]);
+}
+let grantCache: { token: string; value: string; until: number } | null = null;
+let grantPending: { token: string; promise: Promise<string> } | null = null;
 async function mediaGrant(): Promise<string> {
-  if (grantCache && grantCache.until > Date.now()) return grantCache.value;
   try {
     const { supabase } = await import("@/integrations/supabase/client");
     const token = (await supabase.auth.getSession()).data.session?.access_token;
-    if (!token) return "";
-    const res = await fetch("/api/media", { method: "POST", headers: { authorization: `Bearer ${token}` } });
-    if (!res.ok) { playerLog("error", `Safari video grant failed (${res.status}); iPad playback will not load.`); return ""; }
-    const { grant } = await res.json() as { grant: string };
-    grantCache = { value: grant, until: Date.now() + 5 * 3600 * 1000 };
-    return grant;
+    if (!token) { grantCache = null; return ""; }
+    if (grantCache?.token === token && grantCache.until > Date.now()) return grantCache.value;
+    if (grantPending?.token === token) return grantPending.promise;
+    const promise = (async () => {
+      const res = await fetch("/api/media", { method: "POST", headers: { authorization: `Bearer ${token}` } });
+      if (!res.ok) { playerLog("error", `Safari video grant failed (${res.status}); iPad playback will not load.`); return ""; }
+      const { grant } = await res.json() as { grant: string };
+      grantCache = { token, value: grant, until: Date.now() + 5 * 3600 * 1000 };
+      return grant;
+    })().finally(() => { if (grantPending?.token === token) grantPending = null; });
+    grantPending = { token, promise };
+    return await promise;
   } catch { return ""; }
 }
 export async function openProxied(iframe: HTMLIFrameElement, url: string, active: () => boolean): Promise<void> {

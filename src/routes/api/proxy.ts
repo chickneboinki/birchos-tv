@@ -3,6 +3,10 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { isPublicTarget, publicDns } from "@/lib/relay-security";
 import { upstreamHeaders, relayResponseHeaders } from "@/lib/relay/headers";
+import { createClaimsCache } from "@/lib/relay/claims-cache";
+
+// Per-isolate, bounded performance cache; cold workers still verify every miss.
+const verifiedRelayClaims = createClaimsCache();
 
 const schema = z.object({ url: z.string().url().max(8192), method: z.enum(["GET", "HEAD", "POST", "OPTIONS"]), headers: z.array(z.tuple([z.string().max(256), z.string().max(16384)])).max(100) });
 export const Route = createFileRoute("/api/proxy")({ server: { handlers: { POST: async ({ request }) => {
@@ -17,8 +21,12 @@ export const Route = createFileRoute("/api/proxy")({ server: { handlers: { POST:
     if (key.startsWith("sb_") && headers.get("authorization") === `Bearer ${key}`) headers.delete("authorization");
     headers.set("apikey", key); return fetch(input, { ...init, headers });
   } } });
-  const { data, error } = await client.auth.getClaims(token);
-  if (error || !data?.claims?.sub) return new Response("Sign in to use Birch Relay.", { status: 401 });
+  const claims = await verifiedRelayClaims(endpoint, token, async () => {
+    const { data, error } = await client.auth.getClaims(token);
+    if (error || !data?.claims?.sub) return null;
+    return { sub: data.claims.sub, exp: data.claims.exp };
+  }).catch(() => null);
+  if (!claims) return new Response("Sign in to use Birch Relay.", { status: 401 });
   try {
     if (request.headers.get("x-astra-framed") !== "1" || Number(request.headers.get("content-length")) > 2_097_152) return new Response("Invalid relay request", { status: 400 });
     // Bound the body while reading, not only after it has consumed memory.
