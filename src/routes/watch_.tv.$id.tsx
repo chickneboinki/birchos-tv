@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { tmdb } from "@/lib/tmdb.functions";
+import { computeNextEpisode } from "@/lib/playback-automation";
 import { WatchView } from "@/components/fx/WatchView";
 
 export const Route = createFileRoute("/watch_/tv/$id")({
@@ -16,8 +17,9 @@ function WatchTv() {
   const show = useQuery({ queryKey: ["detail", "tv", id], queryFn: () => tmdb({ data: { path: `/tv/${id}`, params: { append_to_response: "credits,videos,recommendations" } } }) });
   const season = useQuery({ queryKey: ["season", id, s], queryFn: () => tmdb({ data: { path: `/tv/${id}/season/${s}` } }) });
   const seasons = (show.data?.seasons ?? []).filter((x: any) => x.season_number > 0);
+  const nextEpisode = computeNextEpisode(seasons, s, e, season.data?.episodes?.length);
   return (
-    <WatchView id={id} type="tv" s={s} e={e} sub={`S${s} · E${e}`} src={`https://framextv.cc/embed/tv/${id}/${s}/${e}?season=${s}&episode=${e}&autoplay=1`}>
+    <WatchView id={id} type="tv" s={s} e={e} sub={`S${s} · E${e}`} nextEpisode={nextEpisode} src={`https://framextv.cc/embed/tv/${id}/${s}/${e}?season=${s}&episode=${e}&autoplay=1`}>
         {seasons.length > 0 && (
           <div className="mt-8 flex items-center gap-3">
             <label htmlFor="season-select" className="text-sm font-semibold text-muted-foreground">Season</label>

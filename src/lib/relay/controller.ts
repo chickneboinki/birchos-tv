@@ -1,5 +1,6 @@
 import { AstraRelayTransport } from "./transport";
 import { playerLog, shortUrl } from "@/lib/player-log";
+import { getPlaybackAutoPrefs, tryAutoSkipInDocument } from "@/lib/playback-automation";
 
 type Frame = { go: (url: string) => void; hooks: { init: { post: unknown } } };
 type Controller = { wait: () => Promise<void>; createFrame: (iframe: HTMLIFrameElement) => Frame; setupMessagePort: () => void; guardServiceWorkerRevive: boolean };
@@ -73,9 +74,15 @@ export async function openProxied(iframe: HTMLIFrameElement, url: string, active
         window.dispatchEvent(new CustomEvent("birchos-playback", { detail: {
           time: media.currentTime, duration: Number.isFinite(media.duration) ? media.duration : 0,
           flush: event !== "timeupdate",
+          ended: event === "ended",
         } }));
       }, true);
     }
+    // Watch for player Skip Intro / Skip Outro buttons and auto-click when enabled.
+    const skipTimer = window.setInterval(() => {
+      if (!active() || win.closed) { window.clearInterval(skipTimer); return; }
+      try { tryAutoSkipInDocument(win.document, getPlaybackAutoPrefs()); } catch { /* ignore */ }
+    }, 750);
     // The framextv player asks its stream API for HEVC streams whenever the
     // browser claims HEVC support (iPad Safari does, desktop Chrome usually
     // does not). Those requests come back empty, so the player gave up and

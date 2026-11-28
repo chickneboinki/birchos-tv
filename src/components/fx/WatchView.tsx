@@ -5,16 +5,26 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getProgress, parsePlayerMessage, saveProgress, fmt } from "@/lib/progress";
 import { bingeApiUrl } from "@/lib/server-order";
 import { isPlayerFullscreen, onFullscreenChange, togglePlayerFullscreen } from "@/lib/player-fullscreen";
+import { getPlaybackAutoPrefs, setPlaybackAutoPrefs, type PlaybackAutoPrefs } from "@/lib/playback-automation";
 import { tmdb } from "@/lib/tmdb.functions";
 import { img, Player, Rail, Shell } from "./Shell";
 
 const pill = "h-9 px-3.5 rounded-full border border-border bg-secondary/50 backdrop-blur text-[13px] font-bold inline-flex items-center gap-1.5 hover:bg-secondary transition-colors";
 
-export function WatchView({ id, type, src, sub, s, e, children }: { id: string; type: "movie" | "tv"; src: string; sub?: string; s?: number; e?: number; children?: ReactNode }) {
+export function WatchView({ id, type, src, sub, s, e, nextEpisode, children }: { id: string; type: "movie" | "tv"; src: string; sub?: string; s?: number; e?: number; nextEpisode?: { s: number; e: number } | null; children?: ReactNode }) {
+  const navigate = useNavigate();
   const [key, setKey] = useState(0);
   const [resume, setResume] = useState(0);
   const [fresh, setFresh] = useState(false);
   const last = useRef({ time: 0, duration: 0 });
+  const [autoPrefs, setAutoPrefs] = useState<PlaybackAutoPrefs>({ autoSkipIntro: false, autoSkipOutro: false, autoNextEpisode: false });
+  const autoPrefsRef = useRef(autoPrefs);
+  autoPrefsRef.current = autoPrefs;
+  const keepFullscreenRef = useRef(false);
+  const advancedRef = useRef(false);
+  useEffect(() => { setAutoPrefs(getPlaybackAutoPrefs()); }, []);
+  useEffect(() => { advancedRef.current = false; }, [id, s, e]);
+  const updateAutoPref = (patch: Partial<PlaybackAutoPrefs>) => setAutoPrefs(setPlaybackAutoPrefs(patch));
   const q = useQuery({ queryKey: ["detail", type, id], queryFn: () => tmdb({ data: { path: `/${type}/${id}`, params: { append_to_response: "credits,videos,recommendations" } } }) });
   const d = q.data;
   const title = d?.title ?? d?.name ?? "…";
@@ -40,11 +50,21 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
       if (m) last.current = { time: m.time, duration: m.duration || last.current.duration };
     };
     const onPlayback = (event: Event) => {
-      const data = (event as CustomEvent<{ time: number; duration: number; flush: boolean }>).detail;
+      const data = (event as CustomEvent<{ time: number; duration: number; flush: boolean; ended?: boolean }>).detail;
       const m = parsePlayerMessage(data);
       if (!m) return;
       last.current = { time: m.time, duration: m.duration || last.current.duration };
       if (data.flush) save(true);
+      if (keepFullscreenRef.current && m.time > 0 && frameRef.current) {
+        keepFullscreenRef.current = false;
+        if (!isPlayerFullscreen(frameRef.current)) void togglePlayerFullscreen(frameRef.current);
+      }
+      const atEnd = Boolean(data.ended) || (m.duration > 60 && m.time >= m.duration - 2);
+      if (type === "tv" && atEnd && autoPrefsRef.current.autoNextEpisode && nextEpisode && !advancedRef.current) {
+        advancedRef.current = true;
+        keepFullscreenRef.current = isPlayerFullscreen(frameRef.current);
+        navigate({ to: "/watch/tv/$id", params: { id }, search: { s: nextEpisode.s, e: nextEpisode.e } });
+      }
     };
     const onHide = () => { if (document.visibilityState === "hidden") save(true); };
     const tick = setInterval(() => save(), 10000);
@@ -52,7 +72,7 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
     window.addEventListener("birchos-playback", onPlayback);
     document.addEventListener("visibilitychange", onHide);
     return () => { clearInterval(tick); window.removeEventListener("message", onMsg); window.removeEventListener("birchos-playback", onPlayback); document.removeEventListener("visibilitychange", onHide); save(true); };
-  }, [d, id, type, s, e, src]);
+  }, [d, id, type, s, e, src, nextEpisode, navigate]);
   const isAnime = !!d && d.original_language === "ja" && (d.genres ?? []).some((g: any) => g.id === 16);
   const aniName = d?.original_name ?? d?.original_title ?? d?.name ?? d?.title;
   const ani = useQuery({ enabled: isAnime && !!aniName, staleTime: Infinity, queryKey: ["anilist", aniName], queryFn: async () => {
@@ -79,7 +99,6 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
   else if (isAnime && aniId && audio === "dub") src = `https://megaplay.buzz/stream/ani/${aniId}/${e ?? 1}/dub`;
   const startAt = fresh ? 0 : Math.floor(resume);
   const playSrc = startAt > 5 ? `${src}${src.includes("?") ? "&" : "?"}progress=${startAt}&t=${startAt}` : src;
-  const navigate = useNavigate();
   const party = async () => { if (!d) return; try { const p = await createParty({ media_type: type, media_id: id, title, poster: d.poster_path, is_private: false, ...(type === "tv" ? { season: s ?? 1, episode: e ?? 1 } : {}) }); navigate({ to: "/party/$id", params: { id: p.id } }); } catch { /* signed out */ } };
   const share = () => navigator.clipboard?.writeText(location.href);
   const toDetails = (cls: string, label: ReactNode) => type === "tv"
@@ -116,7 +135,20 @@ export function WatchView({ id, type, src, sub, s, e, children }: { id: string; 
         <div className="mt-4"><Player key={key} src={playSrc} title="BirchOS TV Stream Player" frameRef={frameRef} /></div>
         <div className="mt-3 flex items-center gap-3 flex-wrap">
           <button className={pill} onClick={fullscreen} aria-pressed={isFull}>{isFull ? "⤡ Exit Fullscreen" : "⛶ Fullscreen"}</button>
-          <span className="text-xs text-muted-foreground">Fills the screen the same way the player's own fullscreen button does.</span>
+          <label className={`${pill} cursor-pointer select-none`}>
+            <input type="checkbox" checked={autoPrefs.autoSkipIntro} onChange={ev => updateAutoPref({ autoSkipIntro: ev.target.checked })} className="accent-primary size-3.5 rounded" />
+            Auto Skip Intro
+          </label>
+          <label className={`${pill} cursor-pointer select-none`}>
+            <input type="checkbox" checked={autoPrefs.autoSkipOutro} onChange={ev => updateAutoPref({ autoSkipOutro: ev.target.checked })} className="accent-primary size-3.5 rounded" />
+            Auto Skip Outro
+          </label>
+          {type === "tv" && (
+            <label className={`${pill} cursor-pointer select-none`}>
+              <input type="checkbox" checked={autoPrefs.autoNextEpisode} onChange={ev => updateAutoPref({ autoNextEpisode: ev.target.checked })} className="accent-primary size-3.5 rounded" />
+              Auto Next Episode
+            </label>
+          )}
         </div>
         <div className="mt-7 flex items-start justify-between gap-6 flex-wrap">
           <div className="max-w-2xl">
