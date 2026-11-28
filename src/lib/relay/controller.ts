@@ -81,7 +81,10 @@ export async function openProxied(iframe: HTMLIFrameElement, url: string, active
     // Watch for player Skip Intro / Skip Outro buttons and auto-click when enabled.
     const skipTimer = window.setInterval(() => {
       if (!active() || win.closed) { window.clearInterval(skipTimer); return; }
-      try { tryAutoSkipInDocument(win.document, getPlaybackAutoPrefs()); } catch { /* ignore */ }
+      try {
+        const kind = tryAutoSkipInDocument(win.document, getPlaybackAutoPrefs());
+        if (kind) window.dispatchEvent(new CustomEvent("birchos-autoskip", { detail: { kind } }));
+      } catch { /* ignore */ }
     }, 750);
     // The framextv player asks its stream API for HEVC streams whenever the
     // browser claims HEVC support (iPad Safari does, desktop Chrome usually
